@@ -1,0 +1,26 @@
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
+
+[theme]
+baseRadius = "large"
+baseFontSize = 17
+showWidgetBorder = true
+paddingTop = "1rem"
+metricValueFontSize = "1.35rem"
+
+[theme.light]
+primaryColor = "#1F5FA8"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF3F8"
+textColor = "#17222E"
+borderColor = "#C9D5E1"
+
+[theme.dark]
+primaryColor = "#7DB4F0"
+backgroundColor = "#111A24"
+secondaryBackgroundColor = "#1B2836"
+textColor = "#EDF2F7"
+borderColor = "#35485C"

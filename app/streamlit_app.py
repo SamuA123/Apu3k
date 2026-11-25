@@ -1,0 +1,298 @@
+"""¿Protejo esta noche? Asistente local de heladas para promotores agrarios de Áncash.
+
+Ejecutar desde la raíz del repositorio:  streamlit run app/streamlit_app.py
+"""
+from datetime import date, datetime, timedelta, timezone
+
+import altair as alt
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+import datos
+import modelo
+import nucleo as nu
+from gfs_forecast import make_windows
+
+st.set_page_config(page_title="¿Protejo esta noche?", page_icon=":material/ac_unit:", layout="centered")
+
+TITULOS = {nu.PROTEGER: "Proteger", nu.VIGILAR: "Vigilar", nu.SIN_ALERTA: "Sin alerta",
+           nu.SIN_DATOS: "Sin datos suficientes", nu.FUERA: "Fuera de la zona"}
+ICONOS = {nu.PROTEGER: ":material/ac_unit:", nu.VIGILAR: ":material/visibility:",
+          nu.SIN_ALERTA: ":material/check_circle:", nu.SIN_DATOS: ":material/help:",
+          nu.FUERA: ":material/location_off:"}
+COLORES = {nu.PROTEGER: "red", nu.VIGILAR: "orange", nu.SIN_ALERTA: "green", nu.SIN_DATOS: "gray", nu.FUERA: "gray"}
+HOY, MANANA, PASADA = "Esta noche", "Mañana", "Fecha pasada"
+
+
+@st.cache_resource(show_spinner=False)
+def static_cargado(_mtime):
+    return datos.cargar_static()
+
+
+@st.cache_data(show_spinner="Calculando mapas de 3 km…", max_entries=6)
+def mapas(clave, modelo_nombre, _gfs, _static):
+    """Las 4 salidas del modelo para todas las horas descargadas."""
+    Xw, times = make_windows(_gfs.X, _gfs.times)
+    return modelo.predecir(Xw, times, _static), np.asarray(times).astype(str)
+
+
+def grafico_parcela(r, um):
+    horas = [nu.a_lima(k).replace(tzinfo=None) for k in r.claves]
+    df = pd.DataFrame({"hora": horas, "Temperatura": r.serie["t"], "Punto de rocío": r.serie["rocio"]})
+    largo = df.melt("hora", var_name="serie", value_name="valor")
+    x = alt.X("hora:T", title=None, axis=alt.Axis(format="%H:00", labelOverlap=True))
+    lineas = alt.Chart(largo).mark_line(point=True).encode(
+        x=x, y=alt.Y("valor:Q", title="°C", scale=alt.Scale(zero=False)),
+        color=alt.Color("serie:N", title=None, scale=alt.Scale(range=["#D1495B", "#3E7CB1"],
+                        domain=["Temperatura", "Punto de rocío"]), legend=alt.Legend(orient="top")),
+        tooltip=[alt.Tooltip("hora:T", format="%H:00", title="Hora"), "serie:N",
+                 alt.Tooltip("valor:Q", format=".1f", title="°C")])
+    regla = alt.Chart(pd.DataFrame({"y": [um["t_proteger_c"]]})).mark_rule(strokeDash=[5, 4], color="#8A97A6", strokeWidth=2).encode(y="y:Q")
+    return (lineas + regla).properties(height=220)
+
+
+def tarjeta(r, cfg):
+    with st.container(border=True):
+        with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
+            st.markdown(f"**{r.parcela['nombre']}**")
+            st.badge(TITULOS[r.nivel], icon=ICONOS[r.nivel], color=COLORES[r.nivel])
+        if r.periodos:
+            per = nu.texto_periodo(r)
+            st.subheader(per[0].upper() + per[1:] if per.startswith("desde") else f"De {per}", anchor=False)
+            if len(r.periodos) > 1:
+                st.caption(f"Con pausas. Horas de riesgo: {nu.texto_tramos(r)}.")
+        st.markdown(cfg["textos"][r.nivel])
+        if r.nivel == nu.FUERA:
+            return
+        if r.faltan:
+            st.caption(f":material/warning: Faltan {r.faltan} horas de esta noche en el pronóstico.")
+        for a in r.avisos:
+            st.warning(a, icon=":material/terrain:")
+        if r.serie is None:
+            return
+        i = r.i_min
+        with st.container(horizontal=True):
+            st.metric("Mínima", f"{r.tmin:.1f} °C", width="content")
+            st.metric("Humedad", f"{r.serie['rh'][i]:.0f} %", width="content")
+            st.metric("Punto de rocío", f"{r.serie['rocio'][i]:.1f} °C", width="content")
+            st.metric("Viento", f"{r.serie['viento'][i]:.1f} m/s", width="content",
+                      help=f"Desde el {nu.rumbo(r.serie['u'][i], r.serie['v'][i])}")
+        st.caption(f"Valores a la hora más fría ({nu.texto_hora(nu.a_lima(r.claves[i]))}).")
+        with st.expander("Por qué y hora por hora", icon=":material/query_stats:"):
+            for p in r.porque:
+                st.markdown(f"- {p}")
+            st.altair_chart(grafico_parcela(r, cfg["umbrales"]),
+                            alt=f"Temperatura y punto de rocío por hora en {r.parcela['nombre']}")
+            st.caption(f"Celda de 3 km a {r.altura_celda:.0f} m. Línea punteada: umbral de Proteger.")
+
+
+def mapa_minima(Y, times, claves, static, parcelas):
+    pos = {k: i for i, k in enumerate(times)}
+    idx = [pos[k] for k in claves if k in pos]
+    if not idx:
+        st.info("No hay horas de esta noche en los datos descargados.")
+        return
+    tmin = Y[idx][..., 1].min(0) - 273.15
+    LA, LO = np.meshgrid(static["wrf_lats"], static["wrf_lons"], indexing="ij")
+    dla, dlo = (np.diff(static[k]).mean() / 2 for k in ("wrf_lats", "wrf_lons"))
+    df = pd.DataFrame({"lat": (LA - dla).ravel(), "lat2": (LA + dla).ravel(), "lon": (LO - dlo).ravel(),
+                       "lon2": (LO + dlo).ravel(), "t": tmin.ravel().round(1), "alt": static["dem"].ravel().round()})
+    ex, ey = alt.Scale(zero=False, nice=False), alt.Scale(zero=False, nice=False)
+    base = alt.Chart(df).mark_rect().encode(
+        x=alt.X("lon:Q", scale=ex, title="Longitud"), x2="lon2:Q", y=alt.Y("lat:Q", scale=ey, title="Latitud"),
+        y2="lat2:Q", color=alt.Color("t:Q", title="°C", scale=alt.Scale(scheme="redblue", reverse=True, domainMid=0),
+                                     legend=alt.Legend(orient="top")),
+        tooltip=[alt.Tooltip("t:Q", title="Mínima °C"), alt.Tooltip("alt:Q", title="Altura m")])
+    capas = base
+    dentro = [p for p in parcelas if nu.celda(p["lat"], p["lon"], static["wrf_lats"], static["wrf_lons"])]
+    if dentro:
+        pts = alt.Chart(pd.DataFrame(dentro)).mark_point(filled=True, size=90, color="black", stroke="white",
+                                                          strokeWidth=2, opacity=1).encode(
+            x="lon:Q", y="lat:Q", tooltip=[alt.Tooltip("nombre:N", title="Parcela")])
+        capas = base + pts
+    st.altair_chart(capas.properties(height=640), alt="Mapa de temperatura mínima de la noche a 3 km")
+    st.caption("Temperatura mínima de la noche por celda de 3 km. Los puntos son sus parcelas.")
+
+
+def pagina_parcelas(static):
+    lista = st.session_state.parcelas
+    la, lo = static["wrf_lats"], static["wrf_lons"]
+    st.caption(f"Zona cubierta: latitud {la.min():.2f} a {la.max():.2f}, longitud {lo.min():.2f} a {lo.max():.2f}.")
+    if any(p.get("ejemplo") for p in lista):
+        st.info("Hay parcelas de ejemplo, no son lugares reales. Agregue las suyas y elimine estas.",
+                icon=":material/info:")
+    for p in lista:
+        with st.container(border=True):
+            c = nu.celda(p["lat"], p["lon"], la, lo)
+            st.markdown(f"**{p['nombre']}**")
+            altura = "sin altura" if p.get("altura") is None else f"{p['altura']:.0f} m"
+            st.caption(f"{p['lat']:.4f}, {p['lon']:.4f} · {altura}"
+                       + (f" · celda a {static['dem'][c]:.0f} m" if c else " · :red[fuera de la zona]"))
+            with st.container(horizontal=True):
+                if st.button("Editar", key=f"ed_{p['id']}", icon=":material/edit:"):
+                    st.session_state.editando = p["id"]
+                    st.rerun()
+                if st.button("Eliminar", key=f"del_{p['id']}", icon=":material/delete:"):
+                    guardar([q for q in lista if q["id"] != p["id"]])
+                    st.rerun()
+
+    ed = next((p for p in lista if p["id"] == st.session_state.editando), None)
+    st.subheader(f"Editar {ed['nombre']}" if ed else "Agregar parcela")
+    suf = ed["id"] if ed else f"nueva{st.session_state.n_form}"
+    with st.form(f"form_{suf}"):
+        nombre = st.text_input("Nombre", value=ed["nombre"] if ed else "", key=f"nom_{suf}", max_chars=60)
+        lat = st.number_input("Latitud", value=ed["lat"] if ed else None, format="%.5f", key=f"lat_{suf}",
+                              placeholder="-9.53000", help="Negativa, en grados decimales")
+        lon = st.number_input("Longitud", value=ed["lon"] if ed else None, format="%.5f", key=f"lon_{suf}",
+                              placeholder="-77.53000", help="Negativa, en grados decimales")
+        alt_ini = float(ed["altura"]) if ed and ed.get("altura") is not None else None
+        altura = st.number_input("Altura en metros (opcional)", value=alt_ini, format="%.0f", key=f"alt_{suf}")
+        enviado = st.form_submit_button("Guardar", key=f"ok_{suf}", type="primary", width="stretch",
+                                        icon=":material/save:")
+    if enviado:
+        try:
+            n = datos.nueva_parcela(nombre, lat, lon, altura)
+        except ValueError as e:
+            st.error(str(e))
+            return
+        if ed:
+            n["id"] = ed["id"]
+            guardar([n if p["id"] == ed["id"] else p for p in lista])
+        else:
+            guardar(lista + [n])
+        st.session_state.editando = None
+        st.session_state.n_form += 1
+        st.toast("Parcela guardada", icon=":material/check:")
+        st.rerun()
+    if ed and st.button("Cancelar", key="cancelar", width="stretch"):
+        st.session_state.editando = None
+        st.rerun()
+
+
+def guardar(lista):
+    datos.guardar_parcelas(lista)
+    st.session_state.parcelas = lista
+
+
+# --- Estado y cabecera -------------------------------------------------------
+cfg = nu.cargar_config()
+st.session_state.setdefault("parcelas", datos.leer_parcelas())
+st.session_state.setdefault("editando", None)
+st.session_state.setdefault("n_form", 0)
+
+st.header("¿Protejo esta noche?", anchor=False)
+if modelo.PROVISIONAL:
+    st.error("Aún no es el modelo entrenado. No decida con estos datos.", title="Modelo PROVISIONAL",
+             icon=":material/construction:")
+
+try:
+    static = static_cargado(datos.STATIC.stat().st_mtime)
+except FileNotFoundError:
+    st.error("Descargue `static.npz` de la pestaña Data de la competencia en Kaggle y póngalo en la carpeta `data/`.",
+             title="Falta data/static.npz")
+    st.stop()
+
+ahora = datetime.now(timezone.utc)
+ini, fin = cfg["noche"]["inicio"], cfg["noche"]["fin"]
+noche_hoy = nu.noche_actual(ahora, fin)
+modo = st.segmented_control("Noche", [HOY, MANANA, PASADA], default=HOY, key="modo", required=True,
+                            width="stretch")
+if modo == PASADA:
+    tope = noche_hoy - timedelta(days=3)
+    fecha = st.date_input("Noche que empieza el", value=min(date(2026, 7, 15), tope), min_value=date(2024, 1, 1),
+                          max_value=tope, format="DD/MM/YYYY", key="fecha")
+    if fecha is None:
+        st.info("Elija una fecha.")
+        st.stop()
+else:
+    fecha = noche_hoy + timedelta(days=1 if modo == MANANA else 0)
+
+try:
+    with st.spinner("Buscando el pronóstico GFS…"):
+        gfs = datos.gfs_noche_pasada(fecha, cfg) if modo == PASADA else datos.gfs_actual(cfg)
+except Exception as e:
+    st.error("No se pudo descargar el pronóstico y no hay respaldo guardado. Revise su conexión e intente otra vez.",
+             title="Sin pronóstico", icon=":material/cloud_off:")
+    st.caption(f"Detalle: {type(e).__name__}")
+    st.stop()
+
+Y, times = mapas((str(fecha) if modo == PASADA else "actual", gfs.descargado.isoformat()), modelo.NOMBRE, gfs, static)
+claves = nu.horas_noche(fecha, ini, fin)
+desde = ahora.replace(minute=0, second=0, microsecond=0) if modo == HOY else None
+resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde) for p in st.session_state.parcelas),
+                    key=lambda r: (nu.ORDEN[r.nivel], 99 if r.tmin is None else r.tmin))
+
+st.markdown(f"**Noche del {nu.texto_dia(fecha)}**, {ini}:00 a {fin:02d}:00 (hora de Lima)")
+if modo == PASADA:
+    st.caption("Pronóstico GFS archivado de una noche pasada. No es una medición ni exactamente el pronóstico de esa tarde.")
+else:
+    edad = (ahora - gfs.descargado).total_seconds() / 3600
+    texto = f"GFS de Open-Meteo, descargado {nu.texto_dia(gfs.descargado.astimezone(nu.LIMA))} {gfs.descargado.astimezone(nu.LIMA):%H:%M}."
+    if gfs.origen == "respaldo":
+        st.warning(f"Open-Meteo no respondió. Se usa la última descarga, de hace {edad:.0f} h.",
+                   title="Datos de respaldo", icon=":material/cloud_off:")
+    st.caption(texto)
+
+tab_dec, tab_par, tab_map, tab_inf = st.tabs(["Decisión", "Parcelas", "Mapa", "Acerca de"], on_change="rerun", key="tab")
+
+with tab_dec:
+    if not resultados:
+        st.info("Agregue su primera parcela en la pestaña Parcelas.")
+    else:
+        n = sum(r.nivel == nu.PROTEGER for r in resultados)
+        total = len(resultados)
+        dudosas = sum(r.nivel == nu.SIN_DATOS for r in resultados)
+        fuera = sum(r.nivel == nu.FUERA for r in resultados)
+        if n:
+            st.error(f"{n} de {total} parcelas. Empiece por las primeras de la lista.", title="Sí, proteger",
+                     icon=":material/ac_unit:")
+        elif any(r.nivel == nu.VIGILAR for r in resultados):
+            st.warning("Ninguna llega a Proteger, pero hay parcelas cerca del umbral.", title="Vigilar",
+                       icon=":material/visibility:")
+        elif dudosas:
+            st.warning("No se puede descartar la helada.", title="Sin datos suficientes", icon=":material/help:")
+        elif fuera == total:
+            st.warning("El modelo no cubre ninguna de sus parcelas.", title="Fuera de la zona",
+                       icon=":material/location_off:")
+        else:
+            st.success("Ninguna parcela evaluada cruza los umbrales.", title="Sin alerta", icon=":material/check_circle:")
+        if dudosas and n:
+            st.caption(f"Sin datos suficientes: {dudosas}. Ahí no se puede descartar la helada.")
+        if 0 < fuera < total:
+            st.caption(f"Fuera de la zona, sin evaluar: {fuera}.")
+        for r in resultados:
+            tarjeta(r, cfg)
+        notas = []
+        if modelo.PROVISIONAL:
+            notas.append("PRUEBA: modelo provisional, no usar para decidir.")
+        if cfg["revision_agronomica"] == "PENDIENTE":
+            notas.append("Umbrales pendientes de revisión agronómica.")
+        if modo == PASADA:
+            notas.append("Noche pasada (demostración).")
+        elif gfs.origen == "respaldo":
+            notas.append("Con datos de respaldo.")
+        with st.expander("Mensaje para reenviar", icon=":material/share:"):
+            st.code(nu.mensaje(resultados, fecha, TITULOS, notas), language=None, wrap_lines=True)
+            st.caption("Cópielo con el botón de la esquina y péguelo en WhatsApp.")
+
+with tab_par:
+    if tab_par.open:
+        pagina_parcelas(static)
+
+with tab_map:
+    if tab_map.open:
+        mapa_minima(Y, times, claves, static, st.session_state.parcelas)
+
+with tab_inf:
+    um = cfg["umbrales"]
+    st.warning("Los umbrales y consejos son valores de partida, sin validar para ningún cultivo.",
+               title="Pendiente de revisión agronómica", icon=":material/pending:")
+    st.markdown(f"""
+- **Proteger:** {um['t_proteger_c']:.0f} °C o menos; o {um['t_vigilar_c']:.0f} °C o menos con aire calmado
+  (menos de {um['viento_calma_ms']:.0f} m/s) y seco (punto de rocío de {um['rocio_seco_c']:.0f} °C o menos).
+- **Vigilar:** {um['t_vigilar_c']:.0f} °C o menos.
+- Es temperatura a 2 m promedio de una celda de 3 km, no la del cultivo. Cerca del suelo puede hacer más frío.
+- No se muestran probabilidades porque todavía no están calibradas.
+""")
+    st.caption(f"Modelo: {modelo.NOMBRE}. Datos: GFS de NOAA mediante [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).")

@@ -1,0 +1,27 @@
+# Umbrales y textos de decisión.
+# TODOS ESTÁN PENDIENTES DE REVISIÓN AGRONÓMICA: son valores de partida para
+# probar el flujo, no recomendaciones validadas para ningún cultivo.
+revision_agronomica = "PENDIENTE"
+
+[noche]                       # hora de Lima
+inicio = 18
+fin = 8                       # del día siguiente
+
+[umbrales]
+t_proteger_c = 0.0            # temperatura a 2 m: en este valor o menos -> Proteger
+t_vigilar_c = 3.0             # en este valor o menos -> Vigilar
+viento_calma_ms = 2.0         # por debajo: aire calmado
+rocio_seco_c = 0.0            # punto de rocío en este valor o menos: aire seco
+brecha_escarcha_c = 2.0       # T menos punto de rocío, en este valor o menos: puede verse escarcha
+dif_altura_m = 150.0          # parcela frente a celda de 3 km: a partir de aquí se avisa
+
+[datos]
+cache_horas = 3.0             # se reutiliza la descarga hasta esta antigüedad
+espera_api_s = 60.0           # después de esto se usa el respaldo, si existe
+
+[textos]
+proteger = "Tenga lista la protección que usa en su zona antes de la hora de inicio."
+vigilar = "Vuelva a revisar antes de dormir y tenga la protección a la mano."
+sin_alerta = "El pronóstico no cruza los umbrales. Vuelva a revisar si cambia el tiempo."
+sin_datos = "Faltan horas del pronóstico: no se puede descartar la helada."
+fuera = "La parcela está fuera de la zona que cubre el modelo."

@@ -1,0 +1,134 @@
+"""GFS con caché y respaldo, datos estáticos y parcelas."""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import uuid
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+
+from gfs_forecast import get_gfs_forecast
+
+APP = Path(__file__).resolve().parent
+CACHE = APP / "cache"
+STATIC = APP.parent / "data" / "static.npz"
+PARCELAS, EJEMPLO = APP / "parcelas.json", APP / "parcelas_ejemplo.json"
+_candado = threading.Lock()
+
+
+@dataclass
+class GFS:
+    X: np.ndarray
+    times: np.ndarray
+    descargado: datetime      # UTC
+    origen: str               # "nuevo", "cache" o "respaldo"
+    error: str = ""
+
+
+def cargar_static(ruta=STATIC):
+    if not Path(ruta).exists():
+        raise FileNotFoundError(ruta)
+    with np.load(ruta) as d:
+        return {k: d[k] for k in d.files}
+
+
+def _guardar(ruta, X, times):
+    ruta.parent.mkdir(exist_ok=True)
+    tmp = ruta.with_name(f"tmp_{uuid.uuid4().hex}.npz")
+    np.savez_compressed(tmp, X=X, times=times, descargado=datetime.now(timezone.utc).isoformat())
+    os.replace(tmp, ruta)
+
+
+def _leer(ruta, origen, error=""):
+    try:
+        with np.load(ruta) as d:
+            return GFS(d["X"], d["times"].astype(str), datetime.fromisoformat(str(d["descargado"])), origen, error)
+    except Exception:          # no existe o está dañada: equivale a no tener caché
+        return None
+
+
+def _con_limite(fn, segundos):
+    """Deja de esperar a los `segundos`: gfs_forecast puede reintentar varios minutos."""
+    caja = {}
+
+    def correr():
+        try:
+            caja["ok"] = fn()
+        except Exception as e:
+            caja["error"] = e
+
+    h = threading.Thread(target=correr, daemon=True)
+    h.start()
+    h.join(segundos)
+    if h.is_alive():
+        raise TimeoutError(f"Open-Meteo no respondió en {segundos:.0f} s")
+    if "error" in caja:
+        raise caja["error"]
+
+
+def _obtener(ruta, bajar, max_horas, espera, forzar=False):
+    with _candado:             # una descarga a la vez: cada una cuesta ~221 llamadas
+        c = _leer(ruta, "cache")
+        vigente = c and (max_horas is None or datetime.now(timezone.utc) - c.descargado < timedelta(hours=max_horas))
+        if vigente and not forzar:
+            return c
+
+        def tarea():
+            X, t = bajar()
+            if not len(t):
+                raise RuntimeError("Open-Meteo no devolvió horas completas")
+            _guardar(ruta, X, t)      # se guarda aunque ya nadie espere
+
+        try:
+            _con_limite(tarea, espera)
+            return _leer(ruta, "nuevo")
+        except Exception as e:
+            c = _leer(ruta, "respaldo", f"{type(e).__name__}: {e}")
+            if c is None:
+                raise
+            return c
+
+
+def gfs_actual(cfg, forzar=False) -> GFS:
+    """Pronóstico vigente, con margen hacia atrás para la noche en curso y la ventana t-2."""
+    return _obtener(CACHE / "gfs_actual.npz", lambda: get_gfs_forecast(forecast_hours=60, past_hours=20),
+                    cfg["datos"]["cache_horas"], cfg["datos"]["espera_api_s"], forzar)
+
+
+def gfs_noche_pasada(fecha: date, cfg) -> GFS:
+    """Noche ya ocurrida, del archivo histórico. No caduca si están las 48 horas UTC."""
+    f = fecha.isoformat()
+    ruta = CACHE / f"gfs_{f}.npz"
+    c = _leer(ruta, "cache")
+    completa = c is None or len(c.times) >= 48
+    return _obtener(ruta, lambda: get_gfs_forecast(start_date=f, end_date=(fecha + timedelta(days=1)).isoformat()),
+                    None if completa else cfg["datos"]["cache_horas"], cfg["datos"]["espera_api_s"])
+
+
+# --- Parcelas --------------------------------------------------------------
+def leer_parcelas(ruta=None):
+    ruta = ruta or PARCELAS
+    return json.loads((ruta if ruta.exists() else EJEMPLO).read_text(encoding="utf-8"))
+
+
+def guardar_parcelas(lista, ruta=None):
+    ruta = ruta or PARCELAS
+    tmp = ruta.with_suffix(".tmp")
+    tmp.write_text(json.dumps(lista, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, ruta)
+
+
+def nueva_parcela(nombre, lat, lon, altura=None):
+    nombre = " ".join(str(nombre or "").split())
+    if not nombre:
+        raise ValueError("Escriba un nombre.")
+    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError("Revise la latitud y la longitud.")
+    if altura is not None and not 0 <= altura <= 7000:
+        raise ValueError("Revise la altura (0 a 7000 m).")
+    return dict(id=uuid.uuid4().hex[:8], nombre=nombre, lat=float(lat), lon=float(lon),
+                altura=None if altura is None else float(altura), ejemplo=False)

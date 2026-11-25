@@ -1,0 +1,219 @@
+"""Pruebas de lógica. Desde la raíz:  python -m pytest app/tests -q   (no usan internet ni static.npz)"""
+import sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import datos
+import modelo
+import nucleo as nu
+from gfs_forecast import LATS, LONS
+
+CFG = nu.cargar_config()
+WLAT, WLON = np.linspace(-10.2642, -8.4031, 70), np.linspace(-78.033, -77.1036, 35)
+STATIC = dict(wrf_lats=WLAT, wrf_lons=WLON, gfs_lats=LATS, gfs_lons=LONS,
+              dem=np.repeat(np.linspace(1000, 4450, 70)[:, None], 35, 1))      # sur bajo, norte alto
+UTC = timezone.utc
+
+
+def Y_fija(n, t=10.0, rh=50.0, u=3.0, v=0.0):
+    Y = np.zeros((n, 70, 35, 4))
+    Y[..., 0], Y[..., 1], Y[..., 2], Y[..., 3] = rh, t + 273.15, u, v
+    return Y
+
+
+def noche():
+    return nu.horas_noche(date(2026, 7, 1), 18, 8)
+
+
+def parcela(**k):
+    return dict(id="x", nombre="P", lat=WLAT[10], lon=WLON[5], altura=None) | k
+
+
+# --- Zona horaria y noche que cruza medianoche
+def test_utc_a_lima_cambia_de_dia():
+    assert nu.a_lima("2026070203").strftime("%Y-%m-%d %H") == "2026-07-01 22"
+
+
+def test_noche_cruza_medianoche_y_mes():
+    h = nu.horas_noche(date(2026, 6, 30), 18, 8)
+    assert (h[0], h[-1], len(h)) == ("2026063023", "2026070113", 15)
+    assert nu.a_lima(h[0]).hour == 18 and nu.a_lima(h[-1]).hour == 8
+
+
+@pytest.mark.parametrize("utc, esperada", [
+    (datetime(2026, 7, 2, 7, tzinfo=UTC), date(2026, 7, 1)),     # 02:00 en Lima: sigue la noche de ayer
+    (datetime(2026, 7, 2, 12, 59, tzinfo=UTC), date(2026, 7, 1)),
+    (datetime(2026, 7, 2, 13, tzinfo=UTC), date(2026, 7, 2)),    # 08:00: ya es la próxima
+    (datetime(2026, 7, 2, 2, tzinfo=UTC), date(2026, 7, 1)),     # 21:00 en Lima
+])
+def test_noche_actual(utc, esperada):
+    assert nu.noche_actual(utc, 8) == esperada
+
+
+# --- Orientación y celda más cercana
+def test_fila_cero_es_el_sur():
+    assert nu.celda(WLAT[0], WLON[0], WLAT, WLON) == (0, 0)
+    assert nu.celda(WLAT[-1], WLON[-1], WLAT, WLON) == (69, 34)
+    assert nu.celda(-10.2, -77.5, WLAT, WLON)[0] < nu.celda(-8.5, -77.5, WLAT, WLON)[0]
+
+
+def test_celda_mas_cercana():
+    d = WLAT[1] - WLAT[0]
+    assert nu.celda(WLAT[20] + 0.4 * d, WLON[7], WLAT, WLON) == (20, 7)
+    assert nu.celda(WLAT[20] + 0.6 * d, WLON[7], WLAT, WLON) == (21, 7)
+
+
+def test_fuera_del_dominio():
+    assert nu.celda(-12.05, -77.04, WLAT, WLON) is None
+    assert nu.celda(WLAT[0] - 0.02, WLON[0], WLAT, WLON) is None
+    assert nu.celda(float("nan"), -77.5, WLAT, WLON) is None
+    r = nu.evaluar(parcela(lat=-12.05), Y_fija(15), noche(), STATIC, noche(), CFG)
+    assert r.nivel == nu.FUERA
+
+
+def test_modelo_entrega_norte_arriba_como_fila_69():
+    Xw = np.zeros((2, 3, 17, 13, 4), np.float32)
+    Xw[..., 1] = np.linspace(260, 300, 17)[:, None]              # GFS: fila 0 = norte, frío en el norte
+    plano = STATIC | dict(dem=np.full((70, 35), 3000.0))
+    Y = modelo.predecir(Xw, ["2026070200", "2026070201"], plano)
+    assert Y.shape == (2, 70, 35, 4)
+    assert Y[0, 69, 10, 1] < Y[0, 0, 10, 1]
+
+
+def test_contrato_del_modelo_rechaza_formas():
+    with pytest.raises(ValueError):
+        modelo.predecir(np.zeros((2, 17, 13, 4)), ["a", "b"], STATIC)
+    with pytest.raises(ValueError):
+        modelo.predecir(np.zeros((2, 3, 17, 13, 4)), ["2026070200"], STATIC)
+
+
+# --- Física
+def test_punto_de_rocio():
+    assert nu.punto_rocio(20, 50) == pytest.approx(9.3, abs=0.1)
+    assert nu.punto_rocio(5, 100) == pytest.approx(5, abs=1e-6)
+    assert np.isfinite(nu.punto_rocio(0, 0))
+
+
+def test_rumbo_es_de_donde_viene():
+    assert nu.rumbo(5, 0) == "oeste" and nu.rumbo(0, 5) == "sur" and nu.rumbo(0, -5) == "norte"
+
+
+# --- Decisión: las cuatro salidas cuentan
+def nivel(**k):
+    return nu.evaluar(parcela(), Y_fija(15, **k), noche(), STATIC, noche(), CFG).nivel
+
+
+def test_niveles_por_temperatura():
+    assert nivel(t=10) == nu.SIN_ALERTA
+    assert nivel(t=2, rh=95, u=4) == nu.VIGILAR
+    assert nivel(t=-1) == nu.PROTEGER
+
+
+def test_humedad_y_viento_cambian_la_decision():
+    assert nivel(t=2, rh=50, u=0.5) == nu.PROTEGER        # frío, seco y calmado
+    assert nivel(t=2, rh=99, u=0.5) == nu.VIGILAR         # húmedo
+    assert nivel(t=2, rh=50, u=4) == nu.VIGILAR           # ventoso por U
+    assert nivel(t=2, rh=50, u=0, v=4) == nu.VIGILAR      # ventoso por V
+
+
+def test_hasta_que_hora():
+    h, Y = noche(), Y_fija(15)
+    Y[8:12, ..., 1] = 273.15 - 2                          # índices 8..11 = 02:00 a 05:00; a las 06:00 ya no
+    r = nu.evaluar(parcela(), Y, h, STATIC, h, CFG)
+    assert nu.texto_periodo(r) == "02:00 a 06:00"
+
+
+def test_riesgo_al_cierre_no_inventa_final():
+    h, Y = noche(), Y_fija(15)
+    Y[12:, ..., 1] = 273.15 - 2
+    assert nu.texto_periodo(nu.evaluar(parcela(), Y, h, STATIC, h, CFG)) == "06:00 a al menos 08:00"
+
+
+def test_horas_faltantes_nunca_dan_sin_alerta():
+    h = noche()
+    quedan = h[:6] + h[8:]
+    r = nu.evaluar(parcela(), Y_fija(13), quedan, STATIC, h, CFG)
+    assert (r.nivel, r.faltan) == (nu.SIN_DATOS, 2)
+    r = nu.evaluar(parcela(), Y_fija(13, t=-1), quedan, STATIC, h, CFG)
+    assert r.nivel == nu.PROTEGER and r.periodos[0][2] and len(r.periodos) == 2   # el hueco corta el tramo
+
+
+def test_riesgo_con_pausa_dice_hasta_la_ultima_hora():
+    h, Y = noche(), Y_fija(15)
+    Y[[8, 9, 11], ..., 1] = 273.15 - 2                    # 02:00, 03:00 y 05:00
+    r = nu.evaluar(parcela(), Y, h, STATIC, h, CFG)
+    assert nu.texto_periodo(r) == "02:00 a 06:00"
+    assert nu.texto_tramos(r) == "02:00 a 04:00; 05:00 a 06:00"
+
+
+def test_horas_pasadas_no_cuentan():
+    h, Y = noche(), Y_fija(15)
+    Y[:3, ..., 1] = 273.15 - 5
+    assert nu.evaluar(parcela(), Y, h, STATIC, h, CFG).nivel == nu.PROTEGER
+    assert nu.evaluar(parcela(), Y, h, STATIC, h, CFG, desde=nu.utc_de(h[3])).nivel == nu.SIN_ALERTA
+
+
+def test_aviso_por_altura():
+    z = STATIC["dem"][10, 5]
+    ev = lambda a: nu.evaluar(parcela(altura=a), Y_fija(15), noche(), STATIC, noche(), CFG).avisos
+    assert not ev(None) and not ev(z + 100)
+    assert "más baja" in ev(z + 300)[0] and "más alta" in ev(z - 300)[0]
+
+
+def test_mensaje_lleva_notas():
+    r = nu.evaluar(parcela(), Y_fija(15, t=-1), noche(), STATIC, noche(), CFG)
+    m = nu.mensaje([r], date(2026, 7, 1), {nu.PROTEGER: "Proteger"}, ["PRUEBA: modelo provisional"])
+    assert "PRUEBA" in m and "P: PROTEGER" in m
+
+
+# --- Caché y respaldo
+X1, T1 = np.zeros((2, 17, 13, 4), np.float32), np.array(["2026070200", "2026070201"])
+
+
+def test_cache_respaldo_y_error(tmp_path):
+    ruta, n = tmp_path / "c" / "g.npz", []
+
+    def ok():
+        n.append(1)
+        return X1, T1
+
+    def falla():
+        raise ConnectionError("sin red")
+
+    with pytest.raises(ConnectionError):
+        datos._obtener(ruta, falla, 3, 5)
+    assert datos._obtener(ruta, ok, 3, 5).origen == "nuevo"
+    assert datos._obtener(ruta, ok, 3, 5).origen == "cache" and len(n) == 1
+    r = datos._obtener(ruta, falla, 0, 5)
+    assert r.origen == "respaldo" and "sin red" in r.error and list(r.times) == list(T1)
+
+
+def test_api_lenta_usa_respaldo(tmp_path):
+    import time
+    ruta = tmp_path / "g.npz"
+    datos._obtener(ruta, lambda: (X1, T1), 3, 5)
+    t0 = time.time()
+    assert datos._obtener(ruta, lambda: time.sleep(3) or (X1, T1), 0, 0.2).origen == "respaldo"
+    assert time.time() - t0 < 2
+
+
+def test_cache_danada_se_descarga_de_nuevo(tmp_path):
+    ruta = tmp_path / "g.npz"
+    ruta.write_bytes(b"basura")
+    assert datos._obtener(ruta, lambda: (X1, T1), 3, 5).origen == "nuevo"
+
+
+# --- Parcelas
+def test_parcelas_guardar_y_validar(tmp_path):
+    ruta = tmp_path / "p.json"
+    assert all(p["ejemplo"] for p in datos.leer_parcelas(ruta))          # sin archivo: solo ejemplos
+    p = datos.nueva_parcela("  Ñahui  alta ", -9.5, -77.5, 3500)
+    datos.guardar_parcelas([p], ruta)
+    assert datos.leer_parcelas(ruta) == [p] and p["nombre"] == "Ñahui alta"
+    for malo in (("", -9, -77), ("a", None, -77), ("a", -95, -77), ("a", -9, -77, 9000)):
+        with pytest.raises(ValueError):
+            datos.nueva_parcela(*malo)
