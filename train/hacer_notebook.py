@@ -48,8 +48,8 @@ De la data oficial de Kaggle al `submission.csv`, de principio a fin y **solo co
 
 1. Carga `train.npz`, `test.npz` y `static.npz` (en Kaggle desde `/kaggle/input`; en local desde `data/`).
 2. Arma las ventanas GFS `[t-2, t-1, t]`.
-3. Entrena `unet_global` con **todo train** y las semillas 0, 1 y 2, y promedia (RH recortada a 0–100 por semilla).
-4. Escribe `submission.csv` y guarda `models/unet_global_s012.pt` (config, semillas, pesos y normalización).
+3. Entrena `unet_global` con **todo train** y las semillas 0 a 4, y promedia (RH recortada a 0–100 por semilla).
+4. Escribe `submission.csv` y guarda `models/unet_global_s01234.pt` (config, semillas, pesos y normalización).
    Es el archivo que carga el producto con `red.cargar` / `red.predecir`.
 
 **Opciones** (variables de entorno):
@@ -74,7 +74,7 @@ import torch.nn.functional as F
 
 QUICK = os.environ.get('QUICK') == '1'
 VALIDAR = os.environ.get('VALIDAR') == '1'
-NOMBRE, SEMILLAS = 'unet_global', ([0] if QUICK else [0, 1, 2])
+NOMBRE, SEMILLAS = 'unet_global', ([0] if QUICK else [0, 1, 2, 3, 4])
 EXTRA = dict(epocas=2) if QUICK else {}
 SUF = '_quick' if QUICK else ''
 
@@ -118,8 +118,10 @@ Entrena con lo anterior al 15 de junio (24 h de separación), 1 semilla, y punt�
 del 16 al 30 de junio con el skill frente a la climatología del tramo de entrenamiento. Desactivada por defecto.
 """),
     code("""
+LAGS = {**BASE, **CONFIGS[NOMBRE]}.get('lags', (2, 1, 0))     # horas de entrada GFS (por defecto t-2, t-1, t)
+print('horas de entrada (lags):', LAGS)
 if VALIDAR:
-    W = ventanas(Xtr, ttr)
+    W = ventanas(Xtr, ttr, LAGS)
     ts = pd.to_datetime(ttr, format='%Y%m%d%H')
     mtr = np.asarray(ts < pd.Timestamp('2024-06-16') - pd.Timedelta(hours=24))
     mva = (ttr >= '2024061600') & (ttr <= '2024063023') & (horas(ttr) % 3 == 0)
@@ -135,8 +137,8 @@ else:
 """),
     md("## Entrenamiento con todo train y predicción del test"),
     code("""
-Wtr, Wte = ventanas(Xtr, ttr), ventanas(Xte, tte)
 cfg = {**BASE, **CONFIGS[NOMBRE], **EXTRA}
+Wtr, Wte = ventanas(Xtr, ttr, LAGS), ventanas(Xte, tte, LAGS)
 P, pesos = [], []
 for s in SEMILLAS:
     t0 = time.time()
