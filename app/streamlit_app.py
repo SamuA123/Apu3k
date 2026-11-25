@@ -313,6 +313,8 @@ except FileNotFoundError:
     st.stop()
 
 CAL, motivo_cal = calibracion_cargada(cb.RUTA.stat().st_mtime if cb.RUTA.exists() else None)
+if CAL is not None:
+    CAL, motivo_cal = cb.para_estos_pesos(CAL, modelo.RUTA.name)
 REF = referencia_cargada(cb.REF.stat().st_mtime if cb.REF.exists() else None, cfg["lejos"]["percentil_vigilar"])
 ahora = datetime.now(timezone.utc)
 ini, fin = cfg["noche"]["inicio"], cfg["noche"]["fin"]

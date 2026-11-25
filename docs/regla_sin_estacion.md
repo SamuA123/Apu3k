@@ -23,7 +23,7 @@ Se aplica a la temperatura horaria del modelo sin calibrar, después de corregir
 - **Vigilar:** alguna hora con T ≤ `t_vigilar_c` (3 °C), **o** una mínima entre las más frías de esa celda: T ≤ el percentil `percentil_vigilar` (p25) de la referencia.
 - **Sin alerta:** en otro caso. La app no afirma que no helará: el aviso de la tarjeta lo recuerda.
 
-**Referencia:** `app/calibracion/referencia_tmin_modelo.json`, generado con `docs/referencia_tmin.py`. Contiene p10, p25 y p50 de la Tmin nocturna (18:00–08:00, hora de Lima) **del mismo modelo sin calibrar**, por celda, en las 92 noches de junio a agosto de 2026, con los pesos `unet_global_s01234` y el GFS archivado de Open-Meteo. En la franja agrícola sin estación, el p25 va de 2.3 a 8.2 °C (p10–p90; mediana 4.5 °C).
+**Referencia:** `app/calibracion/referencia_tmin_modelo.json`, generado con `docs/referencia_tmin.py`. Contiene p10, p25 y p50 de la Tmin nocturna (18:00–08:00, hora de Lima) **del mismo modelo sin calibrar**, por celda, en las 92 noches de junio a agosto de 2026, con los pesos del modelo cargado (hoy `gfs_global_s01234`) y el GFS archivado de Open-Meteo. Hay que regenerarla si cambian los pesos. Valores del p25 en la franja agrícola sin estación: [CIFRA tras la calibración 1.2].
 
 ## Razones
 

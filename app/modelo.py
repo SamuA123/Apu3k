@@ -19,8 +19,8 @@ from pathlib import Path
 import numpy as np
 
 RAIZ = Path(__file__).resolve().parent.parent
-RUTA = RAIZ / "models" / "unet_global_s01234.pt"
-NOMBRE = "U-Net unet_global (5 semillas)"
+RUTA = RAIZ / "models" / "gfs_global_s01234.pt"
+NOMBRE = "U-Net gfs_global (5 semillas)"
 PROVISIONAL = not RUTA.exists()
 
 _cache: dict = {}

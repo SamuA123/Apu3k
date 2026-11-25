@@ -21,7 +21,7 @@ Cierre de Kaggle y del formulario de entregables: **martes 8 de diciembre de 202
 - [ ] **Público antes del cierre** (hoy es privado). **D**
 - [ ] `README.md` con qué hace y para quién, instalación y ejecución en pocos pasos, enlace al video e integrantes. **P**
 - [ ] `train/submission_notebook.ipynb`: reproducible de principio a fin solo con la data oficial, semillas fijas, rutas relativas y salidas guardadas; genera el `submission.csv` final. **M**
-- [ ] Pesos en `models/`: solo pesos (sin optimizador), **< 100 MB** (`unet_global_s01234.pt` pesa ~30 MB). Si se pasan, enlace público en el README. **M**
+- [ ] Pesos en `models/`: solo pesos (sin optimizador), **< 100 MB** (`gfs_global_s01234.pt` pesa ~31 MB). Si se pasan, enlace público en el README. **M**
 - [ ] README y REPORTE indican **qué submission final usa el producto** (un ensamble vale si generó esa submission). **M, P**
 - [ ] `app/` carga esos mismos pesos (`app/modelo.py`). **P**
 - [ ] `requirements.txt` con versiones. **P**

@@ -5,7 +5,7 @@ Asistente de heladas para **promotores agrarios de Áncash** (Cordillera Blanca 
 - **Video pitch:** [PENDIENTE: enlace]
 - **Integrantes:** [PENDIENTE]
 - **Reporte del producto:** [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md)
-- **Submission final que usa el producto:** [PENDIENTE: cuál de las 2 finales] · pesos `models/unet_global_s01234.pt` (U-Net, ensamble de 5 semillas)
+- **Submission final que usa el producto:** [PENDIENTE: cuál de las 2 finales] · pesos `models/gfs_global_s01234.pt` (U-Net que corrige al GFS interpolado, ensamble de 5 semillas; Kaggle público 0.49324)
 
 > Los umbrales y niveles de alerta están **pendientes de revisión agronómica**. Es un pronóstico: puede fallar.
 
@@ -21,8 +21,8 @@ Asistente de heladas para **promotores agrarios de Áncash** (Cordillera Blanca 
 
 Requiere Python 3.11 e internet para descargar el pronóstico.
 
-1. **Data:** en la [competencia de Kaggle](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026), acepte las reglas, abra *Data* y pulse *Download All*. Descomprima el zip y copie `static.npz` a `data/`. El producto no necesita los demás archivos. La data no se incluye porque las reglas prohíben redistribuirla.
-2. **Pesos:** `models/unet_global_s01234.pt` (~30 MB) [PENDIENTE: subir el archivo final al repositorio].
+1. **Pesos:** `models/gfs_global_s01234.pt` (~31 MB) [PENDIENTE: subir el archivo final al repositorio]. Incluyen el relieve y las coordenadas de la grilla (permitido por los organizadores), así que **el producto no necesita descargar la data de Kaggle**.
+2. *(Opcional)* Si existe `data/static.npz` de la [competencia](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026), la app lo usa en lugar del relieve de los pesos.
 3. **Instalar y ejecutar** (Windows):
 
    ```powershell
@@ -40,10 +40,10 @@ Detalle del producto: [app/README.md](app/README.md). Pruebas: `.venv\Scripts\py
 ## Reproducir la submission
 
 1. Baje toda la data a `data/` (`train.npz`, `test.npz`, `static.npz`, `sample_submission.csv`).
-2. Ejecute de principio a fin `train/submission_notebook.ipynb` (solo data oficial; semillas fijas; pensado para Kaggle o Colab con GPU). Genera `submission.csv` y los pesos de `models/`. [PENDIENTE: integrar el notebook en esta rama, score público y privado, y commit final]
+2. Ejecute de principio a fin `train/submission_notebook.ipynb` (solo data oficial; semillas fijas; pensado para Kaggle o Colab con GPU). Genera `submission.csv` y los pesos de `models/`. [PENDIENTE: score privado y commit final; público 0.49324]
 3. La validación temporal (3 cortes) está en `train/validacion.py`.
 
-El producto se probó con torch 2.15.0 en CPU y reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.009 en RH y menos de 0.004 en T, U y V (`app/tests`). La submission se generó con las versiones de `train/requirements_entrenamiento.txt` (torch 2.14.1 con CUDA 12.6); `requirements.txt` es para el producto.
+El producto se probó con torch 2.15.0 en CPU y reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.0098 en RH, 0.0015 en T, 0.0042 en U y 0.0033 en V (`app/tests`). La submission se generó con las versiones de `train/requirements_entrenamiento.txt` (torch 2.14.1 con CUDA 12.6); `requirements.txt` es para el producto.
 
 ## Documentos
 

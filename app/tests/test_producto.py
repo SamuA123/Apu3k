@@ -332,7 +332,7 @@ def test_parcelas_guardar_y_validar(tmp_path):
 # --- Modelo real (se saltan si faltan los pesos o la data)
 RAIZ = Path(__file__).resolve().parents[2]
 DATA = RAIZ / "data"
-CSV = RAIZ / "salidas" / "submission_unet_global_s01234.csv"
+CSV = RAIZ / "salidas" / "submission_gfs_global_s01234.csv"
 con_pesos = pytest.mark.skipif(not modelo.RUTA.exists(), reason="faltan los pesos de models/")
 
 
@@ -642,3 +642,12 @@ def test_archivo_demo_sin_red_pequeno_y_atribuido():
     assert sorted(d["noches"]) == sorted(c.isoformat() for c in casos)   # al día con los casos de demostración
     for n in d["noches"].values():
         assert set(n) == {"descargado", "times", "X"}                    # solo GFS de entrada, nada de WRF
+
+
+def test_calibracion_de_otro_modelo_no_se_aplica():
+    c = cal_sint()
+    c.modelo = "unet_global_s01234"
+    assert cb.para_estos_pesos(c, "gfs_global_s01234.pt")[0] is None
+    assert "unet_global_s01234" in cb.para_estos_pesos(c, "gfs_global_s01234.pt")[1]
+    c.modelo = "gfs_global_s01234"
+    assert cb.para_estos_pesos(c, "models/gfs_global_s01234.pt")[0] is c

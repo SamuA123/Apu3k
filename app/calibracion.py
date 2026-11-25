@@ -88,6 +88,15 @@ def validar(d: dict) -> Calibracion:
                        str(aj["tipo"]))
 
 
+def para_estos_pesos(cal, nombre_pesos):
+    """(cal, "") si la calibración se calculó con estos pesos; si no, (None, motivo). El sesgo de otro modelo no vale."""
+    if cal is None:
+        return None, ""
+    if Path(str(cal.modelo)).stem != Path(str(nombre_pesos)).stem:
+        return None, f"la calibración es de {cal.modelo} y el modelo cargado es {Path(str(nombre_pesos)).stem}"
+    return cal, ""
+
+
 def cargar(ruta=None):
     """(Calibracion, "") o (None, motivo). Nunca lanza por un archivo ausente o dañado."""
     ruta = Path(ruta or RUTA)
