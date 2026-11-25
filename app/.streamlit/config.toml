@@ -1,6 +1,9 @@
 [browser]
 gatherUsageStats = false
 
+[server]
+showEmailPrompt = false
+
 [client]
 toolbarMode = "viewer"
 
