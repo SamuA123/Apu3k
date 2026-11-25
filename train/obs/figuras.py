@@ -223,7 +223,8 @@ def main():
     py = sys.executable
     if "--todo" in a:
         subprocess.run([py, "-I", str(RAIZ / "train/obs/validar_obs.py"), str(ext), str(pesos)], check=True)
-        subprocess.run([py, "-I", str(RAIZ / "train/obs/calibrar.py"), str(ext), "--modelo", modelo], check=True)
+        extra = [o for k in ("--version", "--antes") if k in a for o in (k, a[a.index(k) + 1])]
+        subprocess.run([py, "-I", str(RAIZ / "train/obs/calibrar.py"), str(ext), "--modelo", modelo] + extra, check=True)
     cal = json.loads((RAIZ / "app" / "calibracion" / "calibracion_tmin.json").read_text(encoding="utf8"))
     if cal["modelo"] != modelo:
         sys.exit(f"calibracion_tmin.json es de {cal['modelo']}, no de {modelo}: corre con --todo")
