@@ -515,3 +515,21 @@ def test_explicacion_distingue_helada_blanca_y_negra():
     seca = nu.evaluar(parcela(), Y_fija(15, t=1, rh=30), noche(), STATIC, noche(), CFG, cal=cal)
     humeda = nu.evaluar(parcela(), Y_fija(15, t=1, rh=98), noche(), STATIC, noche(), CFG, cal=cal)
     assert any("helada negra" in x for x in seca.porque) and any("helada blanca" in x for x in humeda.porque)
+
+
+# --- Coherencia de la calibración con la corrección de 00 UTC de la app
+_CAL_REPO = cb.cargar()[0]
+
+
+def _declara_00utc(c):
+    m = c.metodo.lower().replace(" ", "")
+    return "00utc" in m
+
+
+@pytest.mark.skipif(_CAL_REPO is None, reason="no hay app/calibracion/calibracion_tmin.json")
+@pytest.mark.xfail(_CAL_REPO is not None and _CAL_REPO.version == "1.0", strict=True,
+                   reason="el JSON 1.0 se calculó sin la corrección de 00 UTC; la 1.1 debe declararla")
+def test_calibracion_declara_correccion_00utc():
+    """Si la app corrige la hora 00 UTC, el sesgo debe haberse estimado con la misma corrección."""
+    if CFG["modelo"]["corregir_00utc"]:
+        assert _declara_00utc(_CAL_REPO), "el 'metodo' del JSON no declara la corrección de 00 UTC"
