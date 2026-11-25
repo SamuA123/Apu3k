@@ -249,6 +249,27 @@ def test_tras_la_pausa_reintenta(tmp_path):
     assert datos._obtener(ruta, lambda: (X1, T1), 3, 5, pausa=0).origen == "nuevo"
 
 
+# --- Corrección de 00 UTC
+def test_corrige_00utc_con_promedio_de_vecinas():
+    h = ["2026070122", "2026070123", "2026070200", "2026070201"]
+    Y = np.zeros((4, 70, 35, 4))
+    Y[:, 0, 0] = [[50, 280, 1, 1], [60, 282, 2, 0], [99, 270, 0, 0], [80, 284, 4, 2]]
+    Z, sin = nu.corregir_00utc(Y, h)
+    assert np.allclose(Z[2, 0, 0], [70, 283, 3, 1]) and sin == []
+    assert Y[2, 0, 0, 1] == 270                           # no modifica la entrada
+    assert np.array_equal(Z[[0, 1, 3]], Y[[0, 1, 3]])
+
+
+def test_00utc_sin_vecina_queda_y_se_marca():
+    Y = np.random.default_rng(0).normal(size=(3, 70, 35, 4))
+    Z, sin = nu.corregir_00utc(Y, ["2026070122", "2026070200", "2026070201"])   # falta 23 UTC
+    assert sin == ["2026070200"] and np.array_equal(Z, Y)
+
+
+def test_corregir_00utc_activado_por_defecto():
+    assert CFG["modelo"]["corregir_00utc"] is True
+
+
 # --- Contraste
 def test_gfs_grueso_es_bilineal_sin_relieve():
     X = np.zeros((1, 17, 13, 4), np.float32)

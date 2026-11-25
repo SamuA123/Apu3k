@@ -200,6 +200,26 @@ def texto_tramos(r) -> str:
     return "; ".join(f"{a:%H}:00" if a == b else f"{a:%H}:00 a {b:%H}:00" for a, b, _ in r.periodos)
 
 
+def corregir_00utc(Y, times):
+    """Reemplaza cada hora 00 UTC por el promedio de 23 y 01 UTC (las 4 variables).
+
+    Devuelve (Y corregido, horas 00 UTC que no se pudieron corregir por faltar una vecina).
+    No modifica Y."""
+    times = np.asarray(times).astype(str)
+    pos = {k: i for i, k in enumerate(times)}
+    Y, sin_corregir = np.array(Y, copy=True), []
+    for i, k in enumerate(times):
+        if not k.endswith("00"):
+            continue
+        t = utc_de(k)
+        a, b = pos.get(clave_de(t - timedelta(hours=1))), pos.get(clave_de(t + timedelta(hours=1)))
+        if a is None or b is None:
+            sin_corregir.append(k)
+        else:
+            Y[i] = (Y[a] + Y[b]) / 2
+    return Y, sin_corregir
+
+
 def gfs_grueso(X, static):
     """GFS en bilineal a la grilla de 3 km, sin usar el relieve ni el modelo. Solo referencia."""
     from ejemplo_producto import _interpolar_a_wrf

@@ -44,6 +44,8 @@ GFS de Open-Meteo (grilla 17 × 13) → ventanas t-2…t → modelo → mapas de
 - Da temperatura del aire a 2 m, promedio de 3 km, no la del cultivo. No corrige por la altura de la parcela.
 - El modelo se entrena con febrero–junio de 2024 y aprende a imitar el WRF, no mediciones. Su error fuera de esos meses no está medido.
 - No usa nubosidad ni humedad del suelo.
+- El modelo reproduce el WRF del proyecto AIRE-ANDINO, sin calibrar contra estaciones: en la puna podría subestimar el frío. Comparación con estaciones de SENAMHI: [PENDIENTE].
+- El WRF de entrenamiento salta a las 00 UTC (19:00 en Lima), probablemente por el reinicio diario de sus corridas: la temperatura de cada celda cambia de -4,4 a +4,7 °C (p5/p95) y el viento medio cae a menos de la mitad. El modelo lo reproduce y en Kaggle se mantiene; el producto reemplaza esa hora por el promedio de 23 y 01 UTC antes de decidir (configurable en `app/config.toml`).
 - Las parcelas se guardan en un archivo local compartido: no está listo para varios usuarios.
 - Zonas, variables y horas menos confiables: [PENDIENTE: errores del modelo final].
 - Próximos pasos: revisión agronómica, prueba con promotores, probabilidades calibradas y quechua de Áncash revisado por hablantes.

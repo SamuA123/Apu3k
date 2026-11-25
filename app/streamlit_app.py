@@ -241,6 +241,10 @@ except (FileNotFoundError, modelo.ModeloNoDisponible):
              title="Faltan los pesos del modelo", icon=":material/error:")
     st.stop()
 claves = nu.horas_noche(fecha, ini, fin)
+sin_corregir = []
+if cfg["modelo"]["corregir_00utc"]:
+    Y, sin_corregir = nu.corregir_00utc(Y, times)
+    sin_corregir = [k for k in sin_corregir if k in claves]
 desde = ahora.replace(minute=0, second=0, microsecond=0) if modo == HOY else None
 resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde) for p in st.session_state.parcelas),
                     key=lambda r: (nu.ORDEN[r.nivel], 99 if r.tmin is None else r.tmin))
@@ -279,6 +283,9 @@ with tab_dec:
                        icon=":material/location_off:")
         else:
             st.success("Ninguna parcela evaluada cruza los umbrales.", title="Sin alerta", icon=":material/check_circle:")
+        for k in sin_corregir:
+            st.caption(f":material/warning: La hora {nu.a_lima(k):%H}:00 queda sin corregir (falta una hora vecina): "
+                       "puede mostrar un salto que no es real.")
         if dudosas and n:
             st.caption(f"Sin datos suficientes: {dudosas}. Ahí no se puede descartar la helada.")
         if 0 < fuera < total:
@@ -317,5 +324,10 @@ with tab_inf:
 - **Vigilar:** {um['t_vigilar_c']:.0f} °C o menos.
 - Es temperatura a 2 m promedio de una celda de 3 km, no la del cultivo. Cerca del suelo puede hacer más frío.
 - No se muestran probabilidades porque todavía no están calibradas.
+- El modelo reproduce el WRF del proyecto de investigación, sin calibrar contra estaciones. En la puna podría
+  subestimar el frío: falta compararlo con estaciones de SENAMHI.
 """)
+    if cfg["modelo"]["corregir_00utc"]:
+        st.markdown("- La hora de las 19:00 (00 UTC) se reemplaza por el promedio de las 18:00 y las 20:00: el WRF "
+                    "de entrenamiento tiene ahí un salto artificial que el modelo reproduce. Solo se hace en esta app.")
     st.caption(f"Modelo: {modelo.NOMBRE}. Datos: GFS de NOAA mediante [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).")

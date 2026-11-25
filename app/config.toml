@@ -15,6 +15,13 @@ rocio_seco_c = 0.0            # punto de rocío en este valor o menos: aire seco
 brecha_escarcha_c = 2.0       # T menos punto de rocío, en este valor o menos: puede verse escarcha
 dif_altura_m = 150.0          # parcela frente a celda de 3 km: a partir de aquí se avisa
 
+[modelo]
+# El WRF de entrenamiento salta a las 00 UTC (19:00 en Lima), probablemente por el reinicio diario de sus
+# corridas: la T de cada celda cambia de -4.4 a +4.7 °C (p5/p95) y el viento cae a la mitad, y el
+# modelo lo reproduce. Para decidir, esa hora se reemplaza por el promedio de 23 y 01 UTC en las 4 variables.
+# Solo en el producto: la submission de Kaggle no cambia.
+corregir_00utc = true
+
 [datos]
 cache_horas = 3.0             # se reutiliza la descarga hasta esta antigüedad
 espera_api_s = 60.0           # después de esto se usa el respaldo, si existe
