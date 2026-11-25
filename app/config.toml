@@ -27,6 +27,30 @@ cache_horas = 3.0             # se reutiliza la descarga hasta esta antigüedad
 espera_api_s = 60.0           # después de esto se usa el respaldo, si existe
 pausa_tras_fallo_s = 600.0    # no se vuelve a llamar a la API hasta que pase este tiempo
 
+[mensaje]
+noches_adelante = 3           # noches de la vista "Próximas noches"
+
+# Plantillas del mensaje para WhatsApp. Campos: {fecha} {nombre} {horario} {tmin} {descarga}.
+[mensaje.es]
+encabezado = "Helada, noche del {fecha} (hora de Lima):"
+proteger = "- {nombre}: PROTEGER, {horario}. Mínima cerca de {tmin} °C."
+vigilar = "- {nombre}: VIGILAR, {horario}. Mínima cerca de {tmin} °C."
+sin_alerta = "- {nombre}: sin alerta. Mínima cerca de {tmin} °C."
+sin_datos = "- {nombre}: faltan datos, no se puede descartar la helada."
+fuera = "- {nombre}: fuera de la zona que cubre el modelo."
+pie = "Pronóstico GFS de Open-Meteo ({descarga}) con modelo de 3 km. Es un pronóstico, puede fallar."
+
+# Versión en quechua: la completa el equipo con un hablante de Áncash. Mientras falte algún
+# campo, la app no ofrece este idioma. No usar traducción automática.
+[mensaje.qu]
+encabezado = ""
+proteger = ""
+vigilar = ""
+sin_alerta = ""
+sin_datos = ""
+fuera = ""
+pie = ""
+
 [textos]
 proteger = "Tenga lista la protección que usa en su zona antes de la hora de inicio."
 vigilar = "Vuelva a revisar antes de dormir y tenga la protección a la mano."

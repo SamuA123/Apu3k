@@ -162,10 +162,39 @@ def test_aviso_por_altura():
     assert "más baja" in ev(z + 300)[0] and "más alta" in ev(z - 300)[0]
 
 
-def test_mensaje_lleva_notas():
-    r = nu.evaluar(parcela(), Y_fija(15, t=-1), noche(), STATIC, noche(), CFG)
-    m = nu.mensaje([r], date(2026, 7, 1), {nu.PROTEGER: "Proteger"}, ["Umbrales pendientes de revisión agronómica."])
-    assert "pendientes" in m and "P: PROTEGER" in m
+def test_mensaje_whatsapp():
+    h, Y = noche(), Y_fija(15, t=10)
+    Y[8:12, ..., 1] = 273.15 - 1.6                         # 02:00 a 05:00
+    rs = [nu.evaluar(parcela(nombre="Alta"), Y, h, STATIC, h, CFG),
+          nu.evaluar(parcela(nombre="Lejos", lat=-12.05), Y, h, STATIC, h, CFG)]
+    m = nu.mensaje(rs, date(2026, 7, 1), CFG["mensaje"]["es"], "mié 01/07 15:00", ["Umbrales pendientes."])
+    assert m.splitlines() == [
+        "Helada, noche del mié 01/07 (hora de Lima):",
+        "- Alta: PROTEGER, de 02:00 a 06:00. Mínima cerca de -2 °C.",
+        "- Lejos: fuera de la zona que cubre el modelo.",
+        "",
+        "Umbrales pendientes.",
+        "Pronóstico GFS de Open-Meteo (mié 01/07 15:00) con modelo de 3 km. Es un pronóstico, puede fallar."]
+    for e in "🚨⚠❗":
+        assert e not in m
+
+
+def test_mensaje_sin_riesgo_y_redondeo():
+    r = nu.evaluar(parcela(nombre="Valle"), Y_fija(15, t=7.5), noche(), STATIC, noche(), CFG)
+    assert nu.linea(r, CFG["mensaje"]["es"]) == "- Valle: sin alerta. Mínima cerca de 8 °C."
+    r = nu.evaluar(parcela(nombre="V"), Y_fija(15, t=-0.4), noche(), STATIC, noche(), CFG)
+    assert "cerca de 0 °C" in nu.linea(r, CFG["mensaje"]["es"])      # sin "-0"
+
+
+def test_quechua_no_se_ofrece_hasta_estar_completo():
+    assert nu.idiomas(CFG) == {"es": "Español"}
+    lleno = CFG["mensaje"] | {"qu": {k: "x" for k in CFG["mensaje"]["es"]}}
+    assert "qu" in nu.idiomas(CFG | {"mensaje": lleno})
+    assert all(v == "" for v in CFG["mensaje"]["qu"].values())        # nadie lo tradujo automáticamente
+
+
+def test_tres_noches_seguidas():
+    assert nu.noches(date(2026, 12, 30), 3) == [date(2026, 12, 30), date(2026, 12, 31), date(2027, 1, 1)]
 
 
 # --- Caché y respaldo
@@ -215,7 +244,7 @@ def _finge_429(monkeypatch):
 
 def test_429_real_de_gfs_forecast_usa_respaldo(tmp_path, monkeypatch):
     monkeypatch.setattr(datos, "CACHE", tmp_path)
-    ruta = tmp_path / "gfs_actual.npz"
+    ruta = tmp_path / datos.ARCHIVO_ACTUAL
     datos._guardar(ruta, X1, T1)
     llamadas, esperas = _finge_429(monkeypatch)
     cfg = CFG | {"datos": CFG["datos"] | {"cache_horas": 0}}

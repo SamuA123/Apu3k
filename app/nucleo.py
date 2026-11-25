@@ -226,14 +226,34 @@ def gfs_grueso(X, static):
     return _interpolar_a_wrf(np.asarray(X, np.float32), static["wrf_lats"], static["wrf_lons"])
 
 
-def mensaje(resultados, fecha, titulos, notas) -> str:
-    """Texto para reenviar. Siempre lleva las notas de estado."""
-    lineas = [f"Helada: noche del {texto_dia(fecha)} (hora de Lima)", *notas, ""]
-    for r in resultados:
-        linea = f"- {r.parcela['nombre']}: {titulos[r.nivel].upper()}"
-        if r.periodos:
-            linea += f", {texto_periodo(r)}"
-        if r.tmin is not None:
-            linea += f". Mínima {r.tmin:.1f} °C"
-        lineas.append(linea)
-    return "\n".join(lineas)
+def idiomas(cfg) -> dict:
+    """Idiomas del mensaje con todas sus plantillas completas."""
+    nombres = {"es": "Español", "qu": "Quechua"}
+    return {k: nombres.get(k, k) for k, v in cfg["mensaje"].items()
+            if isinstance(v, dict) and all(str(x).strip() for x in v.values())}
+
+
+def horario(r) -> str:
+    """Horario para el mensaje: 'de 01:00 a 06:00', 'de 01:00 hasta al menos 08:00' o 'desde las 01:00'."""
+    a, (_, b, sigue) = r.periodos[0][0], r.periodos[-1]
+    if a == b:
+        return f"desde las {a:%H}:00"
+    return f"de {a:%H}:00 hasta al menos {b:%H}:00" if sigue else f"de {a:%H}:00 a {b:%H}:00"
+
+
+def linea(r, plantillas) -> str:
+    campos = dict(nombre=r.parcela["nombre"], horario=horario(r) if r.periodos else "",
+                  tmin="" if r.tmin is None else f"{round(r.tmin) + 0:d}")
+    return plantillas[r.nivel].format(**campos)
+
+
+def mensaje(resultados, fecha, plantillas, descarga, notas=()) -> str:
+    """Texto para reenviar: encabezado, una línea por parcela, notas de estado y fuente."""
+    out = [plantillas["encabezado"].format(fecha=texto_dia(fecha))]
+    out += [linea(r, plantillas) for r in resultados]
+    out += ["", *notas, plantillas["pie"].format(descarga=descarga)]
+    return "\n".join(out)
+
+
+def noches(desde_fecha: date, n: int) -> list[date]:
+    return [desde_fecha + timedelta(days=k) for k in range(n)]

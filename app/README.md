@@ -37,7 +37,8 @@ No corrige la temperatura por la altura de la parcela: avisa la diferencia. No m
 
 - `modelo.py`: contrato `predecir(Xw, times, static)`. Carga `models/unet_global_s012.pt` con la red de `train/red.py`, en CPU.
 - `nucleo.py`: horas, celdas y decisión. `datos.py`: GFS, caché, respaldo y parcelas.
-- `config.toml`: noche, umbrales y textos. `parcelas_ejemplo.json`: ejemplos, no lugares reales.
+- `config.toml`: noche, umbrales, textos y plantillas del mensaje de WhatsApp. La sección `[mensaje.qu]` está vacía a propósito: la app ofrece quechua solo cuando un hablante de Áncash completa todos sus campos.
+- `parcelas_ejemplo.json`: ejemplos, no lugares reales.
 - `parcelas.json` y `cache/`: se crean al usarlo y git los ignora.
 
 Datos: GFS de NOAA mediante [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).

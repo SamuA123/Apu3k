@@ -19,6 +19,7 @@ CACHE = APP / "cache"
 STATIC = APP.parent / "data" / "static.npz"
 PARCELAS, EJEMPLO = APP / "parcelas.json", APP / "parcelas_ejemplo.json"
 _candado = threading.Lock()
+ARCHIVO_ACTUAL = "gfs_actual_84h.npz"   # 84 h: cubre las próximas 3 noches
 _fallos: dict = {}        # ruta -> (momento, excepción): evita insistir en cada recarga de la página
 
 
@@ -105,8 +106,8 @@ def _obtener(ruta, bajar, max_horas, espera, forzar=False, pausa=0.0):
 
 
 def gfs_actual(cfg, forzar=False) -> GFS:
-    """Pronóstico vigente, con margen hacia atrás para la noche en curso y la ventana t-2."""
-    return _obtener(CACHE / "gfs_actual.npz", lambda: get_gfs_forecast(forecast_hours=60, past_hours=20),
+    """Pronóstico vigente: 20 h atrás (noche en curso y ventana t-2) y 84 h adelante (3 noches)."""
+    return _obtener(CACHE / ARCHIVO_ACTUAL, lambda: get_gfs_forecast(forecast_hours=84, past_hours=20),
                     cfg["datos"]["cache_horas"], cfg["datos"]["espera_api_s"], forzar,
                     cfg["datos"]["pausa_tras_fallo_s"])
 

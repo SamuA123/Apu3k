@@ -134,6 +134,49 @@ def mapa_minima(Y, times, claves, static, parcelas):
     st.caption("Temperatura mínima de la noche por celda de 3 km. Los puntos son sus parcelas.")
 
 
+def notas_estado(cfg, modo, gfs):
+    notas = []
+    if cfg["revision_agronomica"] == "PENDIENTE":
+        notas.append("Umbrales pendientes de revisión agronómica.")
+    if modo == PASADA:
+        notas.append("Noche pasada, solo de ejemplo.")
+    elif gfs.origen == "respaldo":
+        notas.append("Con datos de respaldo: el pronóstico no es el más reciente.")
+    return notas
+
+
+def compartir(resultados, fecha, cfg, descarga, notas):
+    with st.expander("Compartir por WhatsApp", icon=":material/share:"):
+        langs = nu.idiomas(cfg)
+        idioma = "es"
+        if len(langs) > 1:
+            idioma = st.segmented_control("Idioma", list(langs), format_func=langs.get, default="es",
+                                          required=True, key="idioma")
+        nombres = ["Todas las parcelas"] + [r.parcela["nombre"] for r in resultados]
+        para = st.selectbox("Mensaje para", range(len(nombres)), format_func=lambda i: nombres[i], key="para")
+        elegidas = resultados if para == 0 else [resultados[para - 1]]
+        st.code(nu.mensaje(elegidas, fecha, cfg["mensaje"][idioma], descarga, notas), language=None, wrap_lines=True)
+        st.caption("Toque el ícono de copiar del recuadro y péguelo en WhatsApp.")
+
+
+def tres_noches(Y, times, static, cfg, primera, ahora):
+    fechas = nu.noches(primera, cfg["mensaje"]["noches_adelante"])
+    st.caption("La confianza del pronóstico baja con el plazo: la última noche es la menos segura. "
+               "Revise de nuevo cada tarde.")
+    desde = ahora.replace(minute=0, second=0, microsecond=0)
+    filas = []
+    for p in st.session_state.parcelas:
+        fila = {"Parcela": p["nombre"]}
+        for k, f in enumerate(fechas):
+            r = nu.evaluar(p, Y, times, static, nu.horas_noche(f, cfg["noche"]["inicio"], cfg["noche"]["fin"]),
+                           cfg, desde if k == 0 else None)
+            t = "" if r.tmin is None or r.nivel in (nu.SIN_DATOS, nu.FUERA) else f" · {round(r.tmin) + 0} °C"
+            fila[nu.texto_dia(f)] = TITULOS[r.nivel] + t
+        filas.append(fila)
+    st.table(pd.DataFrame(filas).set_index("Parcela"), alt="Decisión y mínima por parcela en las próximas noches")
+    st.caption("Mínima redondeada de la celda de 3 km. Cada noche va de 18:00 a 08:00, hora de Lima.")
+
+
 def pagina_parcelas(static):
     lista = st.session_state.parcelas
     la, lo = static["wrf_lats"], static["wrf_lons"]
@@ -213,7 +256,7 @@ ahora = datetime.now(timezone.utc)
 ini, fin = cfg["noche"]["inicio"], cfg["noche"]["fin"]
 noche_hoy = nu.noche_actual(ahora, fin)
 modo = st.segmented_control("Noche", [HOY, MANANA, PASADA], default=HOY, key="modo", required=True,
-                            width="stretch")
+                            width="stretch", label_visibility="collapsed")
 if modo == PASADA:
     tope = noche_hoy - timedelta(days=3)
     fecha = st.date_input("Noche que empieza el", value=min(date(2026, 7, 15), tope), min_value=date(2024, 1, 1),
@@ -249,18 +292,20 @@ desde = ahora.replace(minute=0, second=0, microsecond=0) if modo == HOY else Non
 resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde) for p in st.session_state.parcelas),
                     key=lambda r: (nu.ORDEN[r.nivel], 99 if r.tmin is None else r.tmin))
 
-st.markdown(f"**Noche del {nu.texto_dia(fecha)}**, {ini}:00 a {fin:02d}:00 (hora de Lima)")
+bajado = gfs.descargado.astimezone(nu.LIMA)
+descarga = ("archivo de una noche pasada" if modo == PASADA
+            else f"descargado {nu.texto_dia(bajado)} {bajado:%H:%M}")
+st.markdown(f"**Noche del {nu.texto_dia(fecha)}** · {ini}:00 a {fin:02d}:00, hora de Lima  \n"
+            f":gray[GFS de Open-Meteo, {descarga}]")
 if modo == PASADA:
-    st.caption("Pronóstico GFS archivado de una noche pasada. No es una medición ni exactamente el pronóstico de esa tarde.")
-else:
+    st.caption("Noche pasada: pronóstico archivado, no una medición.")
+elif gfs.origen == "respaldo":
     edad = (ahora - gfs.descargado).total_seconds() / 3600
-    texto = f"GFS de Open-Meteo, descargado {nu.texto_dia(gfs.descargado.astimezone(nu.LIMA))} {gfs.descargado.astimezone(nu.LIMA):%H:%M}."
-    if gfs.origen == "respaldo":
-        st.warning(f"Open-Meteo no respondió. Se usa la última descarga, de hace {edad:.0f} h.",
-                   title="Datos de respaldo", icon=":material/cloud_off:")
-    st.caption(texto)
+    st.warning(f"Open-Meteo no respondió. Se usa la última descarga, de hace {edad:.0f} h.",
+               title="Datos de respaldo", icon=":material/cloud_off:")
 
-tab_dec, tab_par, tab_map, tab_inf = st.tabs(["Decisión", "Parcelas", "Mapa", "Acerca de"], on_change="rerun", key="tab")
+tab_dec, tab_3n, tab_par, tab_map, tab_inf = st.tabs(["Decisión", "3 noches", "Parcelas", "Mapa", "Info"],
+                                                     on_change="rerun", key="tab")
 
 with tab_dec:
     if not resultados:
@@ -283,6 +328,7 @@ with tab_dec:
                        icon=":material/location_off:")
         else:
             st.success("Ninguna parcela evaluada cruza los umbrales.", title="Sin alerta", icon=":material/check_circle:")
+        compartir(resultados, fecha, cfg, descarga, notas_estado(cfg, modo, gfs))
         for k in sin_corregir:
             st.caption(f":material/warning: La hora {nu.a_lima(k):%H}:00 queda sin corregir (falta una hora vecina): "
                        "puede mostrar un salto que no es real.")
@@ -295,16 +341,15 @@ with tab_dec:
         G = nu.gfs_grueso(gfs.X, static)
         contraste(resultados, {p["id"]: nu.evaluar(p, G, gfs.times, static, claves, cfg, desde)
                                for p in st.session_state.parcelas})
-        notas = []
-        if cfg["revision_agronomica"] == "PENDIENTE":
-            notas.append("Umbrales pendientes de revisión agronómica.")
+
+with tab_3n:
+    if tab_3n.open:
         if modo == PASADA:
-            notas.append("Noche pasada (demostración).")
-        elif gfs.origen == "respaldo":
-            notas.append("Con datos de respaldo.")
-        with st.expander("Mensaje para reenviar", icon=":material/share:"):
-            st.code(nu.mensaje(resultados, fecha, TITULOS, notas), language=None, wrap_lines=True)
-            st.caption("Cópielo con el botón de la esquina y péguelo en WhatsApp.")
+            st.info("Disponible con el pronóstico actual. Elija «Esta noche» o «Mañana».")
+        elif not st.session_state.parcelas:
+            st.info("Agregue su primera parcela en la pestaña Parcelas.")
+        else:
+            tres_noches(Y, times, static, cfg, noche_hoy, ahora)
 
 with tab_par:
     if tab_par.open:
