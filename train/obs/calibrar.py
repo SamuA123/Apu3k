@@ -304,6 +304,7 @@ def a_md(df):
 
 # ---------- principal ----------
 ANTES = None
+VERSION = "1.1"
 
 
 def main(ext, modelo):
@@ -393,7 +394,7 @@ def main(ext, modelo):
     S = sigma(ps, D)
     loso = T[(T.fuente == "U-Net") & (T.version == "calibrada")].set_index("esquema")
     art = {
-        "version": "1.1",
+        "version": VERSION,
         "creado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "modelo": modelo,
         "fuente": FUENTES,
@@ -519,4 +520,5 @@ Sesgo medio de la U-Net por estación y año (°C, estación-años con ≥ 8 noc
 if __name__ == "__main__":
     a = sys.argv[1:]
     ANTES = a[a.index("--antes") + 1] if "--antes" in a else None
+    VERSION = a[a.index("--version") + 1] if "--version" in a else VERSION
     main(Path(a[0]).resolve(), a[a.index("--modelo") + 1] if "--modelo" in a else "unet_global_s012")

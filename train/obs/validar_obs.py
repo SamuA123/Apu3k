@@ -134,7 +134,7 @@ def main(ext, pesos, solo_gfs):
         Tg = {n: bilineal(X[..., 1], r.lat, r.lon) - 273.15 for n, r in est.iterrows()}
         if solo_gfs:
             continue
-        cache = ext / "gfs" / f"pred_{mes}.npy"
+        cache = ext / "gfs" / f"pred_{Path(pesos).stem}_{mes}.npy"     # una caché por archivo de pesos
         if not cache.exists():
             Xw, _ = make_windows(X, t)
             t0 = time.time()
@@ -165,6 +165,9 @@ def a_md(df):
     df = df.astype(object).where(df.notna(), "")
     filas = [list(map(str, df.columns))] + [[str(v) for v in r] for r in df.values]
     return "\n".join("| " + " | ".join(f) + " |" for f in [filas[0], ["---"] * len(filas[0])] + filas[1:])
+
+
+MODELO = "?"
 
 
 def informe(d, est):
@@ -214,7 +217,7 @@ def informe(d, est):
         "2024 la tabla es una imagen y esos días faltan). NOAA ISD, estación 84542099999 (SPHZ, Anta, 2750 m): "
         "solo la mínima del parte SYNOP de 12 UTC (KA1, 12 h), porque el aeropuerto no reporta de noche. "
         "Meses: jul–ago 2024, jun–ago 2025 y jun–ago 2026 (SPHZ sin datos en 2026).\n\n"
-        "**Comparación.** U-Net `unet_global_s012` en la celda WRF de 3 km más cercana, con GFS histórico de "
+        f"**Comparación.** U-Net `{MODELO}` en la celda WRF de 3 km más cercana, con GFS histórico de "
         "Open-Meteo; GFS = interpolación bilineal de la grilla de entrada. Corrección por altura (análisis aparte): "
         "−6.5 °C/km por la diferencia entre la estación y la altura de la celda (U-Net) o la altura que "
         "Open-Meteo asignó al punto GFS.\n\n"
@@ -230,4 +233,5 @@ def informe(d, est):
 
 
 if __name__ == "__main__":
+    MODELO = Path(sys.argv[2]).stem
     main(Path(sys.argv[1]).resolve(), sys.argv[2], "--solo-gfs" in sys.argv)
