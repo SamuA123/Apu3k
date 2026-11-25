@@ -12,7 +12,7 @@ Asistente para **promotores agrarios de Áncash**: dice qué parcelas proteger d
 
 Requiere Python 3.11 e internet para descargar el pronóstico.
 
-1. **Baje la data** de la [competencia en Kaggle](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026): acepte las reglas, abra la pestaña *Data* y pulse *Download All*. Descomprima el zip (queda en su carpeta de descargas) y copie `static.npz` a la carpeta `data/` de este repositorio; el producto no necesita los demás archivos. Los pesos van en `models/unet_global_s012.pt` [PENDIENTE: publicar el archivo]. La data no se incluye aquí porque las reglas prohíben redistribuirla.
+1. **Baje la data** de la [competencia en Kaggle](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026): acepte las reglas, abra la pestaña *Data* y pulse *Download All*. Descomprima el zip (queda en su carpeta de descargas) y copie `static.npz` a la carpeta `data/` de este repositorio; el producto no necesita los demás archivos. Los pesos van en `models/unet_global_s01234.pt` [PENDIENTE: publicar el archivo]. La data no se incluye aquí porque las reglas prohíben redistribuirla.
 
 2. **Instale y ejecute** (Windows):
 

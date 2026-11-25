@@ -36,6 +36,11 @@ def calibracion_cargada(mtime):
     return cb.cargar()
 
 
+@st.cache_resource(show_spinner=False)
+def referencia_cargada(mtime, percentil):
+    return cb.cargar_referencia(percentil)
+
+
 @st.cache_data(show_spinner="Calculando mapas de 3 km…", max_entries=6)
 def mapas(clave, modelo_version, _gfs, _static):
     """Las 4 salidas del modelo para todas las horas descargadas."""
@@ -102,19 +107,18 @@ def tarjeta(r, cfg):
             return
         i = r.i_min
         with st.container(horizontal=True):
-            st.metric("Mínima esperada" if r.cal else "Mínima", f"{r.tmin:.1f} °C", width="content")
+            etiqueta = ("Mínima esperada" if r.cal["confiable"] else "Mínima del modelo") if r.cal else "Mínima"
+            st.metric(etiqueta, f"{r.tmin:.1f} °C", width="content")
             st.metric("Humedad", f"{r.serie['rh'][i]:.0f} %", width="content")
             st.metric("Punto de rocío", f"{r.serie['rocio'][i]:.1f} °C", width="content")
             st.metric("Viento", f"{r.serie['viento'][i]:.1f} m/s", width="content")
         if r.cal and r.cal["confiable"]:
             st.markdown(f"Probable entre **{nu.texto_t(r.cal['bajo'])} y {nu.texto_t(r.cal['alto'])} °C**. "
                         f"Probabilidad de helada: {nu.texto_prob(r.cal['p0'])}.")
-        elif r.cal:
-            st.markdown(f"Entre **{nu.texto_t(r.cal['bajo'])} y {nu.texto_t(r.cal['alto'])} °C**, poco confiable: "
-                        "lejos de estaciones.")
         st.caption(f"Valores a la hora más fría ({nu.texto_hora(nu.a_lima(r.claves[i]))}). "
                    f"Viento desde el {nu.rumbo(r.serie['u'][i], r.serie['v'][i])}."
-                   + (f" Estación de referencia: {r.cal['estacion']}, a {r.cal['km']:.0f} km." if r.cal else ""))
+                   + (f" Calibrado con la estación {r.cal['estacion']}, a {r.cal['km']:.0f} km."
+                      if r.cal and r.cal["confiable"] else ""))
         with st.expander("Por qué y hora por hora", icon=":material/query_stats:"):
             for p in r.porque:
                 st.markdown(f"- {p}")
@@ -124,38 +128,53 @@ def tarjeta(r, cfg):
                        + (" Temperatura calibrada con estaciones." if r.cal else ""))
 
 
-def mapa_minima(Y, times, claves, static, parcelas, cal=None):
+def mapa_minima(Y, times, claves, static, parcelas, cfg, cal=None):
     pos = {k: i for i, k in enumerate(times)}
     idx = [pos[k] for k in claves if k in pos]
     if not idx:
         st.info("No hay horas de esta noche en los datos descargados.")
         return
     tmin = Y[idx][..., 1].min(0) - 273.15
-    if cal is not None:
-        tmin = tmin - cal.sesgo
+    cerca = np.zeros_like(tmin, bool)
+    if cal is not None and cal.prob_valida:
+        cerca = cal.dist < cfg["probabilidad"]["max_km_confiable"]
+        tmin = np.where(cerca, tmin - cal.sesgo, tmin)
     LA, LO = np.meshgrid(static["wrf_lats"], static["wrf_lons"], indexing="ij")
     dla, dlo = (np.diff(static[k]).mean() / 2 for k in ("wrf_lats", "wrf_lons"))
     df = pd.DataFrame({"lat": (LA - dla).ravel(), "lat2": (LA + dla).ravel(), "lon": (LO - dlo).ravel(),
-                       "lon2": (LO + dlo).ravel(), "t": tmin.ravel().round(1), "alt": static["dem"].ravel().round()})
+                       "lon2": (LO + dlo).ravel(), "t": tmin.ravel().round(1), "alt": static["dem"].ravel().round(),
+                       "zona": np.where(cerca.ravel(), "calibrada con estación", "sin estación cercana")})
     ex, ey = alt.Scale(zero=False, nice=False), alt.Scale(zero=False, nice=False)
     base = alt.Chart(df).mark_rect().encode(
         x=alt.X("lon:Q", scale=ex, title="Longitud"), x2="lon2:Q", y=alt.Y("lat:Q", scale=ey, title="Latitud"),
         y2="lat2:Q", color=alt.Color("t:Q", title="°C", scale=alt.Scale(scheme="redblue", reverse=True, domainMid=0),
                                      legend=alt.Legend(orient="top")),
-        tooltip=[alt.Tooltip("t:Q", title="Mínima °C"), alt.Tooltip("alt:Q", title="Altura m")])
+        tooltip=[alt.Tooltip("t:Q", title="Mínima °C"), alt.Tooltip("alt:Q", title="Altura m"),
+                 alt.Tooltip("zona:N", title="Zona")])
     capas = base
+    if cal is not None:
+        velo = alt.Chart(df[~cerca.ravel()]).mark_rect(color="white", opacity=0.55).encode(
+            x="lon:Q", x2="lon2:Q", y="lat:Q", y2="lat2:Q",
+            tooltip=[alt.Tooltip("t:Q", title="Mínima °C (sin calibrar)"), alt.Tooltip("zona:N", title="Zona")])
+        est = alt.Chart(pd.DataFrame(cal.estaciones)).mark_point(shape="triangle-up", filled=True, size=110,
+                                                                 color="#5b2a86", stroke="white", strokeWidth=1.5,
+                                                                 opacity=1).encode(
+            x="lon:Q", y="lat:Q", tooltip=[alt.Tooltip("nombre:N", title="Estación")])
+        capas = capas + velo + est
     dentro = [p for p in parcelas if nu.celda(p["lat"], p["lon"], static["wrf_lats"], static["wrf_lons"])]
     if dentro:
         pts = alt.Chart(pd.DataFrame(dentro)).mark_point(filled=True, size=90, color="black", stroke="white",
                                                           strokeWidth=2, opacity=1).encode(
             x="lon:Q", y="lat:Q", tooltip=[alt.Tooltip("nombre:N", title="Parcela")])
-        capas = base + pts
+        capas = capas + pts
     bajo0 = int((tmin <= 0).sum())
     resumen = (f"Mínima de la noche por celda de 3 km: de {nu.texto_t(tmin.min())} a {nu.texto_t(tmin.max())} °C; "
                f"{bajo0} de {tmin.size} celdas a 0 °C o menos")
     st.altair_chart(capas.properties(height=640), alt=resumen)
-    st.caption(f"{resumen}{' (calibrada con estaciones)' if cal is not None else ''}. "
-               "Rojo: más cálido; azul: más frío. Los puntos negros son sus parcelas; "
+    zonas = (f" Zona nítida: calibrada con una estación a menos de {cfg['probabilidad']['max_km_confiable']:.0f} km "
+             f"({int(cerca.sum())} de {cerca.size} celdas). Zona atenuada: sin estación cercana, valor del modelo sin "
+             "calibrar, solo para comparar. Triángulos: estaciones." if cal is not None else "")
+    st.caption(f"{resumen}.{zonas} Rojo: más cálido; azul: más frío. Los puntos negros son sus parcelas; "
                "toque una celda para ver su valor.")
 
 
@@ -195,7 +214,7 @@ def tres_noches(Y, times, static, cfg, primera, ahora, parcelas, cal=None):
         fila = {"Parcela": p["nombre"]}
         for k, f in enumerate(fechas):
             r = nu.evaluar(p, Y, times, static, nu.horas_noche(f, cfg["noche"]["inicio"], cfg["noche"]["fin"]),
-                           cfg, desde if k == 0 else None, cal)
+                           cfg, desde if k == 0 else None, cal, REF)
             t = "" if r.tmin is None or r.nivel in (nu.SIN_DATOS, nu.FUERA) else f" · {nu.texto_t(r.tmin)} °C"
             fila[nu.texto_dia(f)] = TITULOS[r.nivel] + t
         filas.append(fila)
@@ -282,6 +301,7 @@ except FileNotFoundError:
     st.stop()
 
 CAL, motivo_cal = calibracion_cargada(cb.RUTA.stat().st_mtime if cb.RUTA.exists() else None)
+REF = referencia_cargada(cb.REF.stat().st_mtime if cb.REF.exists() else None, cfg["lejos"]["percentil_vigilar"])
 ahora = datetime.now(timezone.utc)
 ini, fin = cfg["noche"]["inicio"], cfg["noche"]["fin"]
 noche_hoy = nu.noche_actual(ahora, fin)
@@ -336,7 +356,7 @@ if cfg["modelo"]["corregir_00utc"]:
     Y, sin_corregir = nu.corregir_00utc(Y, times)
     sin_corregir = [k for k in sin_corregir if k in claves]
 desde = ahora.replace(minute=0, second=0, microsecond=0) if modo == HOY else None
-resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde, CAL) for p in parcelas),
+resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde, CAL, REF) for p in parcelas),
                     key=lambda r: (nu.ORDEN[r.nivel], 99 if r.tmin is None else r.tmin))
 
 bajado = gfs.descargado.astimezone(nu.LIMA)
@@ -410,7 +430,7 @@ with tab_par:
 
 with tab_map:
     if tab_map.open:
-        mapa_minima(Y, times, claves, static, parcelas, CAL)
+        mapa_minima(Y, times, claves, static, parcelas, cfg, CAL)
 
 with tab_inf:
     um = cfg["umbrales"]
@@ -447,9 +467,12 @@ with tab_inf:
   "probable" contiene el {pc['intervalo']:.0%} central. Proteger desde {pc['proteger_p_helada']:.0%} de
   probabilidad de 0 °C o menos; Vigilar desde {pc['vigilar_p_helada']:.0%}, o con {pc['vigilar_p_umbral']:.0%}
   de bajar de {um['t_vigilar_c']:.0f} °C. **Niveles pendientes de revisión agronómica.**
-- **Cerca de una estación** (hasta {pc['max_km_confiable']:.0f} km) la corrección está comprobada con otros
-  años. **Más lejos no**: al dejar fuera cada estación, la corrección no mejoró la mínima y la probabilidad salió
-  peor que la climatología. Ahí la app muestra la mínima y un rango amplio como orientación, sin probabilidad.
+- **Cerca de una estación** (a menos de {pc['max_km_confiable']:.0f} km) la corrección se comprobó con años nuevos.
+  **Más lejos no funciona**: al dejar fuera cada estación, no mejoró la mínima y la probabilidad salió peor que la
+  climatología. Ahí la app no muestra probabilidad: da la mínima del modelo **sin calibrar**, que puede desviarse
+  varios grados (hasta ±5 °C), y una regla prudente (pendiente de revisión): Proteger si el modelo llega a
+  {um['t_proteger_c']:.0f} °C; Vigilar si llega a {um['t_vigilar_c']:.0f} °C o si la noche está entre el 25 % más
+  frío de esa zona en el invierno de 2026, según el mismo modelo.
 - Fuentes: {'; '.join(CAL.fuente)}. Método: {CAL.metodo}.
 - Límites: pocas estaciones y pocos inviernos; boletines preliminares sin control de calidad propio; la
   estación mide un punto y el modelo una celda de 3 km. La calibración es solo del producto: no cambia el

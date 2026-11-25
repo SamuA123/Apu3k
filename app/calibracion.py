@@ -99,6 +99,20 @@ def cargar(ruta=None):
         return None, f"archivo de calibración no válido ({e})"
 
 
+REF = APP / "calibracion" / "referencia_tmin_modelo.json"
+
+
+def cargar_referencia(percentil="p25", ruta=None):
+    """Rejilla 70x35 de la Tmin nocturna de referencia del modelo (sin calibrar), o None."""
+    ruta = Path(ruta or REF)
+    try:
+        d = json.loads(ruta.read_text(encoding="utf-8"))
+        a = np.asarray(d[percentil], dtype=float)
+        return a if a.shape == FORMA and np.isfinite(a).all() else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 # --- Probabilidad ------------------------------------------------------------
 _erf = np.vectorize(math.erf, otypes=[float])
 

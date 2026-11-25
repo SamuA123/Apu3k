@@ -34,8 +34,14 @@ proteger_p_helada = 0.3       # Proteger si P(Tmin <= t_proteger_c) llega a este
 vigilar_p_helada = 0.1        # Vigilar si P(Tmin <= t_proteger_c) llega a este valor...
 vigilar_p_umbral = 0.5        # ...o si P(Tmin <= t_vigilar_c) llega a este
 intervalo = 0.8               # el rango "probable" contiene el 80 % central de la distribución
-max_km_confiable = 10.0       # más lejos de una estación: la corrección no está comprobada (validación
-                              # dejando una estación fuera) y no se muestra la probabilidad. PENDIENTE.
+max_km_confiable = 15.0       # celdas a menos de esto de una estación: se calibra y se muestra probabilidad.
+                              # Más lejos, la validación dejando una estación fuera muestra que no funciona.
+
+# Sin estación cercana (regla prudente, PENDIENTE DE REVISIÓN): T del modelo sin calibrar.
+# Proteger si llega a t_proteger_c; Vigilar si llega a t_vigilar_c o si la noche está entre las más frías
+# de esa celda (percentil de app/calibracion/referencia_tmin_modelo.json, del invierno de 2026).
+[lejos]
+percentil_vigilar = "p25"
 
 [mensaje]
 noches_adelante = 3           # noches de la vista "Próximas noches"
@@ -51,7 +57,7 @@ sin_datos = "- {nombre}: faltan datos, no se puede descartar la helada."
 fuera = "- {nombre}: fuera de la zona que cubre el modelo."
 minima = "Mínima cerca de {tmin} °C."
 minima_cal = "Mínima esperada {tmin} °C, probable entre {bajo} y {alto} °C."
-minima_lejos = "Mínima estimada {tmin} °C, entre {bajo} y {alto} °C (poco confiable: lejos de estaciones)."
+minima_lejos = "Mínima del modelo {tmin} °C (sin estación cercana: puede desviarse varios grados)."
 pie = "Pronóstico GFS de Open-Meteo ({descarga}) con modelo de 3 km. Es un pronóstico, puede fallar."
 pie_cal = "Pronóstico GFS de Open-Meteo ({descarga}) con modelo de 3 km calibrado con estaciones. Es un pronóstico, puede fallar."
 
@@ -76,3 +82,4 @@ vigilar = "Vuelva a revisar antes de dormir y tenga la protección a la mano."
 sin_alerta = "El pronóstico no cruza los umbrales. Vuelva a revisar si cambia el tiempo."
 sin_datos = "Faltan horas del pronóstico: no se puede descartar la helada."
 fuera = "La parcela está fuera de la zona que cubre el modelo."
+sin_estacion = "Sin estación cercana (la más cercana, {estacion}, a {km} km): el modelo puede desviarse varios grados (hasta ±5 °C en esta zona). Úselo solo para comparar noches y zonas, no como valor exacto."

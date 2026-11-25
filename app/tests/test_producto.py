@@ -332,8 +332,8 @@ def test_parcelas_guardar_y_validar(tmp_path):
 # --- Modelo real (se saltan si faltan los pesos o la data)
 RAIZ = Path(__file__).resolve().parents[2]
 DATA = RAIZ / "data"
-CSV = RAIZ / "salidas" / "submission_unet_global_s012.csv"
-con_pesos = pytest.mark.skipif(not modelo.RUTA.exists(), reason="faltan models/unet_global_s012.pt")
+CSV = RAIZ / "salidas" / "submission_unet_global_s01234.csv"
+con_pesos = pytest.mark.skipif(not modelo.RUTA.exists(), reason="faltan los pesos de models/")
 
 
 @con_pesos
@@ -446,29 +446,61 @@ def test_nivel_por_probabilidad_y_rango():
     assert r.cal["alto"] - r.tmin == pytest.approx(1.2816 * 1.5, abs=1e-2)
 
 
-def test_estacion_cercana_y_lejana():
+def test_regla_de_distancia_cerca_calibra_lejos_no():
     cal = cal_sint()
-    r = nu.evaluar(parcela(), Y_fija(15, t=10), noche(), STATIC, noche(), CFG, cal=cal)
-    assert r.cal["estacion"] == "SINTÉTICA Sur" and r.cal["km"] < 1 and r.cal["confiable"]
-    assert any("Probabilidad estimada" in x for x in r.porque)
+    cerca = nu.evaluar(parcela(), Y_fija(15, t=1), noche(), STATIC, noche(), CFG, cal=cal)
+    assert cal.dist[10, 5] < CFG["probabilidad"]["max_km_confiable"]
+    assert cerca.cal["confiable"] and cerca.tmin == pytest.approx(-1.0)          # calibrada (sesgo +2.0)
+    assert any("Calibrado con la estación SINTÉTICA Sur" in x for x in cerca.porque)
+    assert any("Probabilidad estimada" in x for x in cerca.porque)
     lejos = nu.evaluar(parcela(lat=WLAT[35], lon=WLON[0]), Y_fija(15, t=1), noche(), STATIC, noche(), CFG, cal=cal)
-    assert not lejos.cal["confiable"] and any("Lejos de estaciones" in a for a in lejos.avisos)
-    assert not any("Probabilidad estimada" in x for x in lejos.porque)
+    assert cal.dist[35, 0] >= CFG["probabilidad"]["max_km_confiable"]
+    assert not lejos.cal["confiable"] and lejos.tmin == pytest.approx(1.0)       # sin calibrar
+    assert any("Sin estación cercana" in a and "±5 °C" in a for a in lejos.avisos)
+    assert not any("Probabilidad" in x for x in lejos.porque)
     m = nu.linea(lejos, CFG["mensaje"]["es"])
-    assert "poco confiable" in m and "probable" not in m and "%" not in m
+    assert "sin estación cercana" in m and "probable" not in m and "%" not in m
 
 
-def test_prob_ajuste_no_implementado_oculta_probabilidad(tmp_path):
+def test_limite_de_distancia_configurable():
+    cal = cal_sint()
+    cfg = CFG | {"probabilidad": CFG["probabilidad"] | {"max_km_confiable": 0.0}}
+    r = nu.evaluar(parcela(), Y_fija(15, t=1), noche(), STATIC, noche(), cfg, cal=cal)
+    assert not r.cal["confiable"]
+
+
+@pytest.mark.parametrize("t, ref, nivel", [
+    (-0.5, None, nu.PROTEGER),      # el modelo llega a 0 °C
+    (2.5, None, nu.VIGILAR),        # llega a 3 °C
+    (6.0, 7.0, nu.VIGILAR),         # noche entre las más frías de la celda
+    (6.0, 5.0, nu.SIN_ALERTA),
+    (6.0, None, nu.SIN_ALERTA),
+])
+def test_regla_prudente_sin_estacion(t, ref, nivel):
+    cal = cal_sint()
+    rejilla = None if ref is None else np.full((70, 35), ref)
+    r = nu.evaluar(parcela(lat=WLAT[35], lon=WLON[0]), Y_fija(15, t=t), noche(), STATIC, noche(), CFG, cal=cal, ref=rejilla)
+    assert r.nivel == nivel and not r.cal["confiable"]
+
+
+def test_prob_ajuste_no_implementado_no_calibra(tmp_path):
     d = _json.loads(SINT.read_text(encoding="utf-8"))
     d["prob_ajuste"] = {"tipo": "isotonica", "x": [0, 1], "y": [0, 1]}
     (tmp_path / "c.json").write_text(_json.dumps(d), encoding="utf-8")
     c, _ = cb.cargar(tmp_path / "c.json")
     assert c is not None and not c.prob_valida
     r = nu.evaluar(parcela(), Y_fija(15, t=1), noche(), STATIC, noche(), CFG, cal=c)
-    assert r.tmin == pytest.approx(-1.0) and not r.cal["confiable"]       # calibra la T, no muestra P
+    assert r.tmin == pytest.approx(1.0) and not r.cal["confiable"]      # modo prudente, sin probabilidad
     d["prob_ajuste"] = {"tipo": "ninguno"}
     (tmp_path / "c.json").write_text(_json.dumps(d), encoding="utf-8")
     assert cb.cargar(tmp_path / "c.json")[0].prob_valida
+
+
+def test_referencia_tmin(tmp_path):
+    assert cb.cargar_referencia(ruta=tmp_path / "no.json") is None
+    (tmp_path / "r.json").write_text(_json.dumps({"p25": np.full((70, 35), 4.0).tolist()}), encoding="utf-8")
+    assert cb.cargar_referencia("p25", tmp_path / "r.json")[0, 0] == 4.0
+    assert cb.cargar_referencia("p10", tmp_path / "r.json") is None
 
 
 def test_mensaje_calibrado_dice_probable_sin_porcentajes():

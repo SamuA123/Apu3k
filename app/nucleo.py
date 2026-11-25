@@ -159,9 +159,21 @@ def periodos_riesgo(claves, marca):
     return out
 
 
-def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None, cal=None):
+def niveles_lejos(s, um, ref_celda):
+    """Regla prudente sin estación cercana (PENDIENTE): la T del modelo sin calibrar puede desviarse varios
+    grados, así que se usa para comparar noches. Proteger si llega a t_proteger_c; Vigilar si llega a
+    t_vigilar_c o si la noche está entre las más frías de esa celda (ref_celda = percentil de referencia)."""
+    n = np.where(s["t"] <= um["t_vigilar_c"], 1, 0)
+    if ref_celda is not None:
+        n[s["t"] <= ref_celda] = 1
+    n[s["t"] <= um["t_proteger_c"]] = 2
+    return n
+
+
+def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None, cal=None, ref=None):
     """Evalúa una parcela en las horas `esperadas` (UTC). `desde` omite las horas ya pasadas.
-    Con `cal` (Calibracion) corrige la T del modelo con estaciones y decide por probabilidad."""
+    Con `cal` (Calibracion): cerca de una estación corrige la T y decide por probabilidad; lejos, usa la T sin
+    calibrar con la regla prudente `niveles_lejos` (`ref`: rejilla 70x35 de la Tmin de referencia del modelo)."""
     um = cfg["umbrales"]
     c = celda(parcela["lat"], parcela["lon"], static["wrf_lats"], static["wrf_lons"])
     if c is None:
@@ -185,21 +197,22 @@ def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None, cal=None):
     else:
         from calibracion import estacion_cercana, prob_bajo, z_central
         pc = cfg["probabilidad"]
-        sesgo, sigma = float(cal.sesgo[c]), float(cal.sigma[c])
-        r.serie = calibrar_serie(r.serie, sesgo)
-        r.n = niveles_prob(r.serie, sigma, um, pc)
-        tmin, z = float(r.serie["t"].min()), z_central(pc["intervalo"])
-        nombre, dist = estacion_cercana(cal, parcela["lat"], parcela["lon"])
-        # La validación (dejando una estación fuera) muestra que el sesgo no se transfiere lejos de las
-        # estaciones: ahí la probabilidad no es confiable y no se muestra.
-        confiable = dist <= pc["max_km_confiable"] and cal.prob_valida
-        r.cal = dict(sesgo=sesgo, sigma=sigma, bajo=tmin - z * sigma, alto=tmin + z * sigma,
-                     p0=float(prob_bajo(um["t_proteger_c"], tmin, sigma)),
-                     pu=float(prob_bajo(um["t_vigilar_c"], tmin, sigma)),
-                     estacion=nombre, km=dist, confiable=confiable)
-        if dist > pc["max_km_confiable"]:
-            r.avisos.append(f"Lejos de estaciones: la más cercana ({nombre}) está a {dist:.0f} km y la corrección no "
-                            "está comprobada aquí. Tome la mínima y su rango como orientación.")
+        nombre, km_est = estacion_cercana(cal, parcela["lat"], parcela["lon"])
+        dist = float(cal.dist[c])          # distancia de la celda, la misma que define la zona calibrada del mapa
+        # La validación dejando una estación fuera muestra que el sesgo no se transfiere: solo se calibra cerca.
+        if dist < pc["max_km_confiable"] and cal.prob_valida:
+            sesgo, sigma = float(cal.sesgo[c]), float(cal.sigma[c])
+            r.serie = calibrar_serie(r.serie, sesgo)
+            r.n = niveles_prob(r.serie, sigma, um, pc)
+            tmin, z = float(r.serie["t"].min()), z_central(pc["intervalo"])
+            r.cal = dict(confiable=True, sesgo=sesgo, sigma=sigma, bajo=tmin - z * sigma, alto=tmin + z * sigma,
+                         p0=float(prob_bajo(um["t_proteger_c"], tmin, sigma)),
+                         pu=float(prob_bajo(um["t_vigilar_c"], tmin, sigma)), estacion=nombre, km=km_est)
+        else:
+            refc = None if ref is None else float(ref[c])
+            r.n = niveles_lejos(r.serie, um, refc)
+            r.cal = dict(confiable=False, estacion=nombre, km=km_est, ref=refc)
+            r.avisos.append(cfg["textos"]["sin_estacion"].format(estacion=nombre, km=f"{km_est:.0f}"))
     r.i_min = int(r.serie["t"].argmin())
     # Con horas faltantes solo se afirma el riesgo que sí se ve; nunca se descarta la helada.
     nivel = int(r.n.max())
@@ -211,8 +224,10 @@ def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None, cal=None):
 
 
 def _explicar(r, um):
-    if r.cal:
+    if r.cal and r.cal["confiable"]:
         return _explicar_cal(r, um)
+    if r.cal:
+        return _explicar_lejos(r, um)
     s, i = r.serie, r.i_min
     t, td, w = s["t"][i], s["rocio"][i], s["viento"][i]
     r.porque.append(f"Mínima de {t:.1f} °C a las {a_lima(r.claves[i]):%H}:00, en la celda de 3 km.")
@@ -236,6 +251,26 @@ def texto_prob(p) -> str:
     return "menos de 10 %" if p < 0.1 else "más de 90 %" if p > 0.9 else f"alrededor de {round(p * 10) * 10} %"
 
 
+def _explicar_lejos(r, um):
+    s, i, k = r.serie, r.i_min, r.cal
+    t = s["t"][i]
+    r.porque.append(f"Mínima del modelo sin calibrar: {texto_t(t)} °C a las {a_lima(r.claves[i]):%H}:00. Sin estación "
+                    "cercana no se puede corregir: úsela para comparar noches y zonas, no como valor exacto.")
+    if k.get("ref") is not None:
+        fria = t <= k["ref"]
+        r.porque.append(f"En el invierno de 2026, una de cada cuatro noches de esta celda bajó de {texto_t(k['ref'])} °C "
+                        f"según el modelo: esta noche {'está' if fria else 'no está'} entre las más frías.")
+    if t <= um["t_vigilar_c"]:
+        brecha = t - s["rocio"][i]
+        r.porque.append("Aire cerca de saturarse: si hiela, probable helada blanca (con escarcha)."
+                        if brecha <= um["brecha_escarcha_c"] else
+                        "Aire seco: si hiela, probable helada negra (sin escarcha visible), que también daña.")
+    w = s["viento"][i]
+    if w < um["viento_calma_ms"]:
+        r.porque.append(f"Viento calmado ({w:.1f} m/s): sin viento que mezcle el aire, el frío se acumula cerca del suelo.")
+    r.porque.append(f"Estación más cercana: {k['estacion']}, a {k['km']:.0f} km: demasiado lejos para calibrar.")
+
+
 def _explicar_cal(r, um):
     s, i, k = r.serie, r.i_min, r.cal
     t, td, w = s["t"][i], s["rocio"][i], s["viento"][i]
@@ -243,10 +278,7 @@ def _explicar_cal(r, um):
     r.porque.append(f"Mínima esperada {texto_t(t)} °C a las {a_lima(r.claves[i]):%H}:00 (probable entre "
                     f"{texto_t(k['bajo'])} y {texto_t(k['alto'])} °C). Es la salida del modelo de 3 km corregida con "
                     f"estaciones: aquí el modelo suele salir {abs(k['sesgo']):.1f} °C {direccion}.")
-    if k["confiable"]:
-        r.porque.append(f"Probabilidad estimada de helada (0 °C o menos): {texto_prob(k['p0'])}.")
-    else:
-        r.porque.append("No se muestra la probabilidad: lejos de las estaciones, la validación no la respalda.")
+    r.porque.append(f"Probabilidad estimada de helada (0 °C o menos): {texto_prob(k['p0'])}.")
     if t - td <= um["brecha_escarcha_c"]:
         r.porque.append(f"Punto de rocío de {texto_t(td)} °C, cerca de la temperatura: si hiela, probable helada "
                         "blanca (con escarcha).")
@@ -257,7 +289,7 @@ def _explicar_cal(r, um):
         r.porque.append(f"Viento calmado ({w:.1f} m/s): sin viento que mezcle el aire, el frío se acumula cerca del suelo.")
     else:
         r.porque.append(f"Viento de {w:.1f} m/s desde el {rumbo(s['u'][i], s['v'][i])}: el aire se mezcla más.")
-    r.porque.append(f"Estación de referencia más cercana: {k['estacion']}, a {k['km']:.0f} km.")
+    r.porque.append(f"Calibrado con la estación {k['estacion']}, a {k['km']:.0f} km.")
 
 
 def texto_periodo(r) -> str:
@@ -322,9 +354,11 @@ def texto_t(t) -> str:
 def linea(r, plantillas) -> str:
     if r.tmin is None:
         minima = ""
-    elif r.cal:
-        minima = plantillas["minima_cal" if r.cal["confiable"] else "minima_lejos"].format(tmin=texto_t(r.tmin), bajo=texto_t(r.cal["bajo"]),
+    elif r.cal and r.cal["confiable"]:
+        minima = plantillas["minima_cal"].format(tmin=texto_t(r.tmin), bajo=texto_t(r.cal["bajo"]),
                                                  alto=texto_t(r.cal["alto"]))
+    elif r.cal:
+        minima = plantillas["minima_lejos"].format(tmin=texto_t(r.tmin))
     else:
         minima = plantillas["minima"].format(tmin=texto_t(r.tmin))
     campos = dict(nombre=r.parcela["nombre"], horario=horario(r) if r.periodos else "", minima=minima)

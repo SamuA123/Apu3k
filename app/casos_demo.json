@@ -1,9 +1,34 @@
 {
-  "nota": "Noches pasadas de 2026 y parcelas de EJEMPLO (no son lugares reales) para mostrar la app. Elegidas porque el modelo de 3 km y el GFS grueso discrepan.",
+  "nota": "Noches pasadas de 2026 y parcelas de EJEMPLO (no son lugares reales) cerca de estaciones con muchas noches observadas (Pachacoto, Anta), donde la calibración está comprobada. Elegidas porque el modelo calibrado y el GFS discrepan.",
   "parcelas": [
-    {"id": "demoA", "nombre": "EJEMPLO A (zona alta, este)", "lat": -9.455, "lon": -77.623, "altura": null, "ejemplo": true},
-    {"id": "demoB", "nombre": "EJEMPLO B (zona alta, oeste)", "lat": -9.644, "lon": -77.787, "altura": null, "ejemplo": true},
-    {"id": "demoC", "nombre": "EJEMPLO C (valle)", "lat": -9.266, "lon": -77.623, "altura": null, "ejemplo": true}
+    {
+      "id": "demoA",
+      "nombre": "EJEMPLO A (zona alta, sur)",
+      "lat": -9.86,
+      "lon": -77.404,
+      "altura": null,
+      "ejemplo": true
+    },
+    {
+      "id": "demoB",
+      "nombre": "EJEMPLO B (zona alta, sureste)",
+      "lat": -9.887,
+      "lon": -77.35,
+      "altura": null,
+      "ejemplo": true
+    },
+    {
+      "id": "demoC",
+      "nombre": "EJEMPLO C (valle)",
+      "lat": -9.266,
+      "lon": -77.623,
+      "altura": null,
+      "ejemplo": true
+    }
   ],
-  "casos": ["2026-06-16", "2026-06-20", "2026-08-06"]
+  "casos": [
+    "2026-06-22",
+    "2026-08-02",
+    "2026-08-06"
+  ]
 }
