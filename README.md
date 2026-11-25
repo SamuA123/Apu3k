@@ -24,7 +24,7 @@ Requiere Python 3.11 e internet para descargar el pronóstico.
 
    En Linux o macOS use `.venv/bin/python`. Se abre en `http://localhost:8501`. La instalación descarga unos cientos de MB y tarda varios minutos.
 
-   En Windows, clone el repositorio en una ruta corta (por ejemplo `C:pu3k`): PyTorch trae archivos con rutas largas y `pip` falla con `OSError: [Errno 2] No such file or directory` si la carpeta está muy anidada.
+   En Windows, clone el repositorio en una ruta corta (por ejemplo `C:\apu3k`): PyTorch trae archivos con rutas largas y `pip` falla con `OSError: [Errno 2] No such file or directory` si la carpeta está muy anidada.
 
 Detalle del producto y de sus archivos: [app/README.md](app/README.md).
 
