@@ -207,6 +207,59 @@ def test_cache_danada_se_descarga_de_nuevo(tmp_path):
     assert datos._obtener(ruta, lambda: (X1, T1), 3, 5).origen == "nuevo"
 
 
+def _finge_429(monkeypatch):
+    import gfs_forecast
+    llamadas, esperas = [], []
+    monkeypatch.setattr(gfs_forecast.requests, "get", lambda *a, **k: llamadas.append(1) or type("R", (), {"status_code": 429})())
+    monkeypatch.setattr(gfs_forecast.time, "sleep", esperas.append)
+    return llamadas, esperas
+
+
+def test_429_real_de_gfs_forecast_usa_respaldo(tmp_path, monkeypatch):
+    monkeypatch.setattr(datos, "CACHE", tmp_path)
+    ruta = tmp_path / "gfs_actual.npz"
+    datos._guardar(ruta, X1, T1)
+    llamadas, esperas = _finge_429(monkeypatch)
+    cfg = CFG | {"datos": CFG["datos"] | {"cache_horas": 0}}
+    g = datos.gfs_actual(cfg)
+    assert g.origen == "respaldo" and "Open-Meteo no respondió" in g.error
+    assert len(llamadas) == 5 and esperas == [30, 60, 90, 120, 150]
+    for _ in range(3):                                    # recargar la página no vuelve a golpear la API
+        assert datos.gfs_actual(cfg).origen == "respaldo"
+    assert len(llamadas) == 5
+
+
+def test_429_sin_respaldo_falla_claro_y_sin_insistir(tmp_path, monkeypatch):
+    monkeypatch.setattr(datos, "CACHE", tmp_path)
+    llamadas, _ = _finge_429(monkeypatch)
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            datos.gfs_noche_pasada(date(2025, 6, 1), CFG)
+    assert len(llamadas) == 5
+
+
+def test_tras_la_pausa_reintenta(tmp_path):
+    ruta = tmp_path / "g.npz"
+
+    def falla():
+        raise ConnectionError("x")
+
+    with pytest.raises(ConnectionError):
+        datos._obtener(ruta, falla, 3, 5, pausa=600)
+    with pytest.raises(ConnectionError):
+        datos._obtener(ruta, lambda: (X1, T1), 3, 5, pausa=600)
+    assert datos._obtener(ruta, lambda: (X1, T1), 3, 5, pausa=0).origen == "nuevo"
+
+
+# --- Contraste
+def test_gfs_grueso_es_bilineal_sin_relieve():
+    X = np.zeros((1, 17, 13, 4), np.float32)
+    X[..., 1] = 280 + LATS[:, None]                       # T lineal en latitud
+    G = nu.gfs_grueso(X, STATIC)
+    assert np.allclose(G[0, :, 4, 1], 280 + WLAT, atol=1e-3)
+    assert np.array_equal(G, nu.gfs_grueso(X, STATIC | dict(dem=STATIC["dem"] + 2000)))
+
+
 # --- Parcelas
 def test_parcelas_guardar_y_validar(tmp_path):
     ruta = tmp_path / "p.json"

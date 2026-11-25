@@ -1,41 +1,49 @@
-# Reporte del producto · [Nombre del equipo]
+# Reporte del producto · Apu3k
 
-> **Plantilla.** Copia este archivo a la raíz del repositorio de tu equipo y responde cada sección. Sé breve y concreto: 1 a 2 párrafos por pregunta, con números donde puedas. El jurado lo lee durante la preselección.
+> **BORRADOR.** Los campos [PENDIENTE] se completan al congelar el modelo.
 
-**Integrantes:** [Nombre 1], [Nombre 2], [Nombre 3], [Nombre 4]
-**Producto:** [link al aplicativo o "se ejecuta en local, ver README"]
-**Video pitch:** [link]
+**Integrantes:** [PENDIENTE]
+**Producto:** se ejecuta en local, ver [README](README.md)
+**Video pitch:** [PENDIENTE]
 
 ---
 
 ## 1. ¿Qué modelo o arquitectura usaron?
 
-Describe tu modelo de downscaling: arquitectura (por ejemplo, CNN, U-Net, ConvLSTM, transformer), qué entradas usa (horas del GFS, relieve, variables extra creadas a partir de la data oficial), la función de pérdida y cómo validaste (qué corte temporal).
+[PENDIENTE: arquitectura, entradas y función de pérdida finales.] La validación usa tres cortes temporales (10–23 abr, 16–30 may y 16–30 jun de 2024): cada uno entrena solo con el pasado, deja 24 horas de separación y puntúa a las 00, 03, …, 21 UTC (`train/validacion.py`).
 
 | | |
 |---|---|
-| Arquitectura | |
-| Parámetros / tamaño de los pesos | |
-| Score en el leaderboard público | |
-| Score en tu validación local | |
-| Tiempo de inferencia (24 horas de pronóstico) y hardware | |
+| Arquitectura | [PENDIENTE] |
+| Parámetros / tamaño de los pesos | [PENDIENTE] |
+| Score en el leaderboard público | [PENDIENTE] |
+| Score en tu validación local | [PENDIENTE] |
+| Tiempo de inferencia (24 horas de pronóstico) y hardware | [PENDIENTE] |
 
 ## 2. ¿Para quién es y qué problema le resuelve?
 
-¿Quién es tu usuario concreto (agricultor, guía de montaña, municipalidad…)? ¿Qué decisión/accion/etc toma hoy sin buena información y qué decide/toma/etc distinto con tu producto?
+Para un promotor agrario de Áncash que avisa a varios productores. Su decisión de cada tarde: qué parcelas proteger de la helada, desde qué hora y hasta cuándo. Una celda de ~27 km da un solo valor donde puede haber valle, ladera y puna.
+
+Uso real con usuarios: [PENDIENTE: entrevistas o pruebas].
 
 ## 3. ¿Cuál es la propuesta de valor del producto?
 
-En una o dos frases: qué gana el usuario al usar tu producto. Si puedes, cuantifícalo (tiempo, dinero, riesgo evitado, alcance).
+Una respuesta por parcela, con horas y motivo, lista para reenviar por WhatsApp, en lugar de un mapa que hay que interpretar. Beneficio medido: [PENDIENTE].
 
 ## 4. ¿Por qué tu producto es diferente a algo usual?
 
-¿Qué lo distingue de una app de clima común o de un mapa con el pronóstico? ¿Qué hace que el usuario lo prefiera?
+Parte de la decisión y no del mapa: ordena las parcelas por urgencia, dice hasta qué hora y explica por qué. Muestra además qué cambia entre el GFS y el mapa de 3 km en cada parcela. Es explícito con lo que no sabe: avisa si faltan horas, si la parcela está fuera de la zona o si su altura difiere de la celda, y no muestra probabilidades sin calibrar.
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 
-Explica el flujo de punta a punta: de dónde sale el GFS, cómo pasa por tu modelo y qué hace el producto con los mapas de 3 km. Si agregaste otras herramientas alrededor (LLM, traducción, alertas, otras fuentes de datos), di qué aporta cada una.
+GFS de Open-Meteo (grilla 17 × 13) → ventanas t-2…t → modelo → mapas de 70 × 35 celdas de 3 km → celda de cada parcela → nivel por hora. La temperatura fija el nivel; la humedad da el punto de rocío; U y V dan la calma y el rumbo del viento. Frío, calmado y seco a la vez sube de Vigilar a Proteger. Alrededor hay caché y respaldo del GFS. Hoy la app usa un relleno; los pesos finales se conectan en `app/modelo.py` [PENDIENTE].
 
 ## 6. Limitaciones y próximos pasos
 
-¿Dónde falla o es menos confiable tu modelo o tu producto (zonas, variables, horas)? ¿Que podrías agregarle al producto? ¿Qué harían con más tiempo?
+- Umbrales y consejos **pendientes de revisión agronómica**.
+- Da temperatura del aire a 2 m, promedio de 3 km, no la del cultivo. No corrige por la altura de la parcela.
+- El modelo se entrena con febrero–junio de 2024 y aprende a imitar el WRF, no mediciones. Su error fuera de esos meses no está medido.
+- No usa nubosidad ni humedad del suelo.
+- Las parcelas se guardan en un archivo local compartido: no está listo para varios usuarios.
+- Zonas, variables y horas menos confiables: [PENDIENTE: errores del modelo final].
+- Próximos pasos: revisión agronómica, prueba con promotores, probabilidades calibradas y quechua de Áncash revisado por hablantes.

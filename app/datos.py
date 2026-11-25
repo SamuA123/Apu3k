@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -18,6 +19,7 @@ CACHE = APP / "cache"
 STATIC = APP.parent / "data" / "static.npz"
 PARCELAS, EJEMPLO = APP / "parcelas.json", APP / "parcelas_ejemplo.json"
 _candado = threading.Lock()
+_fallos: dict = {}        # ruta -> (momento, excepción): evita insistir en cada recarga de la página
 
 
 @dataclass
@@ -70,11 +72,18 @@ def _con_limite(fn, segundos):
         raise caja["error"]
 
 
-def _obtener(ruta, bajar, max_horas, espera, forzar=False):
+def _obtener(ruta, bajar, max_horas, espera, forzar=False, pausa=0.0):
     with _candado:             # una descarga a la vez: cada una cuesta ~221 llamadas
         c = _leer(ruta, "cache")
         vigente = c and (max_horas is None or datetime.now(timezone.utc) - c.descargado < timedelta(hours=max_horas))
         if vigente and not forzar:
+            return c
+
+        previo = _fallos.get(ruta)
+        if previo and not forzar and time.monotonic() - previo[0] < pausa:
+            c = _leer(ruta, "respaldo", f"{type(previo[1]).__name__}: {previo[1]}")
+            if c is None:
+                raise previo[1]
             return c
 
         def tarea():
@@ -85,8 +94,10 @@ def _obtener(ruta, bajar, max_horas, espera, forzar=False):
 
         try:
             _con_limite(tarea, espera)
+            _fallos.pop(ruta, None)
             return _leer(ruta, "nuevo")
         except Exception as e:
+            _fallos[ruta] = (time.monotonic(), e)
             c = _leer(ruta, "respaldo", f"{type(e).__name__}: {e}")
             if c is None:
                 raise
@@ -96,7 +107,8 @@ def _obtener(ruta, bajar, max_horas, espera, forzar=False):
 def gfs_actual(cfg, forzar=False) -> GFS:
     """Pronóstico vigente, con margen hacia atrás para la noche en curso y la ventana t-2."""
     return _obtener(CACHE / "gfs_actual.npz", lambda: get_gfs_forecast(forecast_hours=60, past_hours=20),
-                    cfg["datos"]["cache_horas"], cfg["datos"]["espera_api_s"], forzar)
+                    cfg["datos"]["cache_horas"], cfg["datos"]["espera_api_s"], forzar,
+                    cfg["datos"]["pausa_tras_fallo_s"])
 
 
 def gfs_noche_pasada(fecha: date, cfg) -> GFS:
@@ -106,7 +118,8 @@ def gfs_noche_pasada(fecha: date, cfg) -> GFS:
     c = _leer(ruta, "cache")
     completa = c is None or len(c.times) >= 48
     return _obtener(ruta, lambda: get_gfs_forecast(start_date=f, end_date=(fecha + timedelta(days=1)).isoformat()),
-                    None if completa else cfg["datos"]["cache_horas"], cfg["datos"]["espera_api_s"])
+                    None if completa else cfg["datos"]["cache_horas"], cfg["datos"]["espera_api_s"],
+                    pausa=cfg["datos"]["pausa_tras_fallo_s"])
 
 
 # --- Parcelas --------------------------------------------------------------

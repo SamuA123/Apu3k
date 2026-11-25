@@ -18,6 +18,7 @@ dif_altura_m = 150.0          # parcela frente a celda de 3 km: a partir de aqu�
 [datos]
 cache_horas = 3.0             # se reutiliza la descarga hasta esta antigüedad
 espera_api_s = 60.0           # después de esto se usa el respaldo, si existe
+pausa_tras_fallo_s = 600.0    # no se vuelve a llamar a la API hasta que pase este tiempo
 
 [textos]
 proteger = "Tenga lista la protección que usa en su zona antes de la hora de inicio."

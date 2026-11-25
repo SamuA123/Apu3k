@@ -200,6 +200,12 @@ def texto_tramos(r) -> str:
     return "; ".join(f"{a:%H}:00" if a == b else f"{a:%H}:00 a {b:%H}:00" for a, b, _ in r.periodos)
 
 
+def gfs_grueso(X, static):
+    """GFS en bilineal a la grilla de 3 km, sin usar el relieve ni el modelo. Solo referencia."""
+    from ejemplo_producto import _interpolar_a_wrf
+    return _interpolar_a_wrf(np.asarray(X, np.float32), static["wrf_lats"], static["wrf_lons"])
+
+
 def mensaje(resultados, fecha, titulos, notas) -> str:
     """Texto para reenviar. Siempre lleva las notas de estado."""
     lineas = [f"Helada: noche del {texto_dia(fecha)} (hora de Lima)", *notas, ""]

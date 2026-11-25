@@ -12,7 +12,7 @@ Asistente local para promotores agrarios de Áncash: qué parcelas proteger de l
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -r app/requirements.txt
+.venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m streamlit run app/streamlit_app.py
 ```
 

@@ -52,6 +52,28 @@ def grafico_parcela(r, um):
     return (lineas + regla).properties(height=220)
 
 
+def contraste(resultados, gruesos):
+    filas, cambian = [], 0
+    for r in resultados:
+        g = gruesos[r.parcela["id"]]
+        if r.serie is None:
+            continue
+        cambia = g.nivel != r.nivel
+        cambian += cambia
+        filas.append({"Parcela": r.parcela["nombre"], "GFS": f"{g.tmin:.1f} °C · {TITULOS[g.nivel]}",
+                      "3 km": f"{r.tmin:.1f} °C · {TITULOS[r.nivel]}", "¿Cambia?": "Sí" if cambia else "No"})
+    if not filas:
+        return
+    marca = " (PROVISIONAL)" if modelo.PROVISIONAL else ""
+    with st.expander(f"GFS grueso y modelo de 3 km{marca}: cambia en {cambian} de {len(filas)}",
+                     icon=":material/compare_arrows:"):
+        st.table(pd.DataFrame(filas).set_index("Parcela"), alt="Mínima y decisión con GFS y con el modelo de 3 km")
+        st.caption("Referencia: GFS de Open-Meteo en bilineal, sin corrección nuestra por altura (Open-Meteo ya ajusta "
+                   "cada punto a su altura). Que difieran no demuestra cuál acierta.")
+        if modelo.PROVISIONAL:
+            st.caption("El lado de 3 km es el relleno de ejemplo, no el modelo entrenado.")
+
+
 def tarjeta(r, cfg):
     with st.container(border=True):
         with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
@@ -263,6 +285,9 @@ with tab_dec:
             st.caption(f"Fuera de la zona, sin evaluar: {fuera}.")
         for r in resultados:
             tarjeta(r, cfg)
+        G = nu.gfs_grueso(gfs.X, static)
+        contraste(resultados, {p["id"]: nu.evaluar(p, G, gfs.times, static, claves, cfg, desde)
+                               for p in st.session_state.parcelas})
         notas = []
         if modelo.PROVISIONAL:
             notas.append("PRUEBA: modelo provisional, no usar para decidir.")
