@@ -1,0 +1,126 @@
+"""Arquitectura de la U-Net de Apu3k, sin dependencias de la data de entrenamiento.
+
+La usan train/unet.py (entrenamiento) y app/ (producto). `static` es el dict de static.npz.
+Los buffers (grid, relieve) se crean en CPU; `.to(device)` los mueve junto con la red.
+"""
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+def _t(a):
+    return torch.tensor(np.asarray(a), dtype=torch.float32)
+
+
+def canales_relieve(dem, completo=True):
+    z = (dem - dem.mean()) / dem.std()
+    if not completo:
+        return np.stack([z])
+    gy, gx = np.gradient(dem, 3000.0)
+    d = torch.tensor(dem, dtype=torch.float32)[None, None]
+
+    def suave(k):
+        return F.avg_pool2d(F.pad(d, (k // 2,) * 4, mode="replicate"), k, 1)[0, 0].numpy()
+
+    r = [z, gx / gx.std(), gy / gy.std()]
+    r += [(dem - suave(k)) / (dem - suave(k)).std() for k in (5, 11, 21)]
+    return np.stack(r)
+
+
+class Bloque(nn.Module):
+    def __init__(self, a, b, drop):
+        super().__init__()
+        self.c = nn.Sequential(
+            nn.Conv2d(a, b, 3, padding=1, padding_mode="replicate"), nn.GroupNorm(8, b), nn.GELU(), nn.Dropout2d(drop),
+            nn.Conv2d(b, b, 3, padding=1, padding_mode="replicate"), nn.GroupNorm(8, b), nn.GELU())
+        self.s = nn.Conv2d(a, b, 1)
+
+    def forward(self, x):
+        return self.c(x) + self.s(x)
+
+
+class Red(nn.Module):
+    """Entrada: x (B, 3, 17, 13, 4) GFS normalizado [t-2, t-1, t], h (B,) hora UTC.
+    Salida: (B, 70, 35, 4) anomalía normalizada respecto de la climatología horaria. Fila 0 = sur."""
+
+    def __init__(self, c, static):
+        super().__init__()
+        self.c, w = c, c["w"]
+        LAT, LON = np.meshgrid(static["wrf_lats"], static["wrf_lons"], indexing="ij")
+        g, o = static["gfs_lats"], static["gfs_lons"]
+        self.register_buffer("grid", _t(np.stack([(LON - o[0]) / (o[-1] - o[0]) * 2 - 1,
+                                                  (LAT - g[0]) / (g[-1] - g[0]) * 2 - 1], -1)[None]))
+        dem = canales_relieve(np.asarray(static["dem"], np.float32), c["dem_feats"])
+        self.register_buffer("rel", _t(dem)[None])
+        self.pos = nn.Parameter(torch.zeros(1, c["gfs_pos"], 17, 13))
+        self.est = nn.Parameter(torch.zeros(1, c["est"], 70, 35))
+        self.enc = nn.Sequential(nn.Conv2d(14 + c["gfs_pos"], w, 3, padding=1), nn.GELU(), nn.Dropout2d(c["drop"]),
+                                 nn.Conv2d(w, w, 3, padding=1), nn.GELU())
+        e, p = w + 12 + 2 + len(dem) + c["est"], c["drop"]
+        if c["unet"]:
+            self.d1, self.d2, self.d3 = Bloque(e, w, 0.0), Bloque(w, 2 * w, p), Bloque(2 * w, 2 * w, p)
+            self.u2, self.u1 = Bloque(4 * w, w, p), Bloque(2 * w, w, 0.0)
+        else:
+            self.d1, self.u1 = Bloque(e, w, p), Bloque(w, w, 0.0)
+        self.out = nn.Conv2d(w, 4, 1)
+        if c["k_global"]:
+            k = c["k_global"]
+            self.glob = nn.Sequential(nn.Flatten(), nn.Linear(14 * 221, 128), nn.GELU(), nn.Dropout(0.3),
+                                      nn.Linear(128, k))
+            self.mapas = nn.Parameter(torch.randn(k, 4, 70, 35) * 0.01)
+
+    def forward(self, x, h):
+        B = len(x)
+        x = x.permute(0, 1, 4, 2, 3).reshape(B, 12, 17, 13)
+        ang = 2 * np.pi * h / 24
+        hh = torch.stack([torch.sin(ang), torch.cos(ang)], 1)[..., None, None]
+        xh = torch.cat([x, hh.expand(B, 2, 17, 13)], 1)
+
+        def ex(a):
+            return a.expand(B, -1, -1, -1)
+
+        def up(q, r):
+            return F.interpolate(q, size=r.shape[-2:], mode="bilinear", align_corners=False)
+
+        f = torch.cat([self.enc(torch.cat([xh, ex(self.pos)], 1)), x], 1)
+        f = F.grid_sample(f, ex(self.grid), align_corners=True)
+        a = self.d1(torch.cat([f, hh.expand(B, 2, 70, 35), ex(self.rel), ex(self.est)], 1))
+        if self.c["unet"]:
+            b = self.d2(F.max_pool2d(a, 2))
+            d = self.d3(F.max_pool2d(b, 2))
+            b = self.u2(torch.cat([up(d, b), b], 1))
+            a = self.u1(torch.cat([up(b, a), a], 1))
+        else:
+            a = self.u1(a)
+        y = self.out(a)
+        if self.c["k_global"]:
+            y = y + torch.einsum("bk,kcij->bcij", self.glob(xh), self.mapas)
+        return y.permute(0, 2, 3, 1)
+
+
+def cargar(ruta, static, device="cpu"):
+    """Carga el archivo de generar_submission.py: devuelve (lista de redes en eval, norm en numpy, config)."""
+    d = torch.load(ruta, map_location="cpu", weights_only=True)
+    redes = []
+    for sd in d["pesos"]:
+        r = Red(d["config"], static)
+        r.load_state_dict(sd, strict=True)
+        redes.append(r.to(device).eval())
+    return redes, {k: v.numpy() for k, v in d["norm"].items()}, d["config"]
+
+
+def predecir(redes, norm, Xw, times, device="cpu", bs=64):
+    """Xw (N, 3, 17, 13, 4) en unidades físicas, times 'YYYYMMDDHH' UTC -> (N, 70, 35, 4) físico, fila 0 = sur."""
+    h = np.array([int(str(k)[-2:]) for k in times])
+    P = []
+    for r in redes:  # igual que generar_submission: desnormaliza y recorta RH por semilla, luego promedia
+        out = []
+        with torch.no_grad():
+            for i in range(0, len(Xw), bs):
+                x = _t((np.asarray(Xw[i:i + bs], np.float32) - norm["mu"]) / norm["sd"]).to(device)
+                out.append(r(x, _t(h[i:i + bs]).to(device)).cpu().numpy())
+        Y = norm["C"][h] + np.concatenate(out) * norm["asd"]
+        Y[..., 0] = np.clip(Y[..., 0], 0, 100)
+        P.append(Y)
+    return np.mean(P, 0).astype(np.float32)

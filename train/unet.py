@@ -17,6 +17,7 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validacion as V
 from validacion import DATA, VARS, climatologia, dev, horas
+from red import Red
 
 BASE = dict(w=48, unet=True, gfs_pos=8, est=8, k_global=0, drop=0.1, ruido=0.0, loss="mse",
             epocas=30, lr=2e-3, wd=1e-2, bs=32, dem_feats=True)
@@ -39,90 +40,6 @@ def T(a):
     return torch.tensor(np.asarray(a), dtype=torch.float32, device=dev)
 
 
-def canales_relieve(dem, completo=True):
-    z = (dem - dem.mean()) / dem.std()
-    if not completo:
-        return np.stack([z])
-    gy, gx = np.gradient(dem, 3000.0)
-    d = torch.tensor(dem, dtype=torch.float32)[None, None]
-
-    def suave(k):
-        return F.avg_pool2d(F.pad(d, (k // 2,) * 4, mode="replicate"), k, 1)[0, 0].numpy()
-
-    r = [z, gx / gx.std(), gy / gy.std()]
-    r += [(dem - suave(k)) / (dem - suave(k)).std() for k in (5, 11, 21)]
-    return np.stack(r)
-
-
-class Bloque(nn.Module):
-    def __init__(self, a, b, drop):
-        super().__init__()
-        self.c = nn.Sequential(
-            nn.Conv2d(a, b, 3, padding=1, padding_mode="replicate"), nn.GroupNorm(8, b), nn.GELU(), nn.Dropout2d(drop),
-            nn.Conv2d(b, b, 3, padding=1, padding_mode="replicate"), nn.GroupNorm(8, b), nn.GELU())
-        self.s = nn.Conv2d(a, b, 1)
-
-    def forward(self, x):
-        return self.c(x) + self.s(x)
-
-
-class Red(nn.Module):
-    def __init__(self, c):
-        super().__init__()
-        st = np.load(DATA / "static.npz")
-        self.c, w = c, c["w"]
-        LAT, LON = np.meshgrid(st["wrf_lats"], st["wrf_lons"], indexing="ij")
-        g, o = st["gfs_lats"], st["gfs_lons"]
-        self.register_buffer("grid", T(np.stack([(LON - o[0]) / (o[-1] - o[0]) * 2 - 1,
-                                                 (LAT - g[0]) / (g[-1] - g[0]) * 2 - 1], -1)[None]))
-        dem = canales_relieve(st["dem"].astype(np.float32), c["dem_feats"])
-        self.register_buffer("rel", T(dem)[None])
-        self.pos = nn.Parameter(torch.zeros(1, c["gfs_pos"], 17, 13))
-        self.est = nn.Parameter(torch.zeros(1, c["est"], 70, 35))
-        self.enc = nn.Sequential(nn.Conv2d(14 + c["gfs_pos"], w, 3, padding=1), nn.GELU(), nn.Dropout2d(c["drop"]),
-                                 nn.Conv2d(w, w, 3, padding=1), nn.GELU())
-        e, p = w + 12 + 2 + len(dem) + c["est"], c["drop"]
-        if c["unet"]:
-            self.d1, self.d2, self.d3 = Bloque(e, w, 0.0), Bloque(w, 2 * w, p), Bloque(2 * w, 2 * w, p)
-            self.u2, self.u1 = Bloque(4 * w, w, p), Bloque(2 * w, w, 0.0)
-        else:
-            self.d1, self.u1 = Bloque(e, w, p), Bloque(w, w, 0.0)
-        self.out = nn.Conv2d(w, 4, 1)
-        if c["k_global"]:
-            k = c["k_global"]
-            self.glob = nn.Sequential(nn.Flatten(), nn.Linear(14 * 221, 128), nn.GELU(), nn.Dropout(0.3),
-                                      nn.Linear(128, k))
-            self.mapas = nn.Parameter(torch.randn(k, 4, 70, 35) * 0.01)
-
-    def forward(self, x, h):
-        B = len(x)
-        x = x.permute(0, 1, 4, 2, 3).reshape(B, 12, 17, 13)
-        ang = 2 * np.pi * h / 24
-        hh = torch.stack([torch.sin(ang), torch.cos(ang)], 1)[..., None, None]
-        xh = torch.cat([x, hh.expand(B, 2, 17, 13)], 1)
-
-        def ex(a):
-            return a.expand(B, -1, -1, -1)
-
-        def up(q, r):
-            return F.interpolate(q, size=r.shape[-2:], mode="bilinear", align_corners=False)
-
-        f = torch.cat([self.enc(torch.cat([xh, ex(self.pos)], 1)), x], 1)
-        f = F.grid_sample(f, ex(self.grid), align_corners=True)
-        a = self.d1(torch.cat([f, hh.expand(B, 2, 70, 35), ex(self.rel), ex(self.est)], 1))
-        if self.c["unet"]:
-            b = self.d2(F.max_pool2d(a, 2))
-            d = self.d3(F.max_pool2d(b, 2))
-            b = self.u2(torch.cat([up(d, b), b], 1))
-            a = self.u1(torch.cat([up(b, a), a], 1))
-        else:
-            a = self.u1(a)
-        y = self.out(a)
-        if self.c["k_global"]:
-            y = y + torch.einsum("bk,kcij->bcij", self.glob(xh), self.mapas)
-        return y.permute(0, 2, 3, 1)
-
-
 def entrenar(X, Y, t, semilla, **cfg):
     c = {**BASE, **cfg}
     torch.manual_seed(semilla)
@@ -132,7 +49,7 @@ def entrenar(X, Y, t, semilla, **cfg):
     A = Y - C[horas(t)]
     asd = A.std((0, 1, 2))
     x, y, h = T((X - mu) / sd), T(A / asd), T(horas(t))
-    net = Red(c).to(dev)
+    net = Red(c, dict(np.load(DATA / "static.npz"))).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=c["lr"], weight_decay=c["wd"])
     nb = -(-len(x) // c["bs"])
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=c["lr"], total_steps=c["epocas"] * nb)
