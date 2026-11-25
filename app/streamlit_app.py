@@ -345,8 +345,8 @@ if CAL is None:
     st.warning("Sin calibrar con estaciones: la mínima puede estar varios grados desviada.",
                icon=":material/thermostat:")
 if caso:
-    st.info("Noche pasada con parcelas de ejemplo, no lugares reales. Sirve para mostrar la app.",
-            title="Caso de demostración", icon=":material/history:")
+    st.markdown(":blue-badge[:material/history: Caso de demostración] :gray[noche pasada, parcelas de ejemplo "
+                "(no son lugares reales)]")
 elif modo == PASADA:
     st.caption("Noche pasada: pronóstico archivado, no una medición.")
 elif gfs.origen == "respaldo":
