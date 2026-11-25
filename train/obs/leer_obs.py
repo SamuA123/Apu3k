@@ -78,6 +78,18 @@ def sphz(carpeta):
     return filas
 
 
+def plausibles(filas, umbral=10.0):
+    """Control de plausibilidad, igual para todas las filas: fuera la Tmin que se aleja más de `umbral` °C de la
+    mediana de su estación (p. ej. el boletín del 24/07/2024 repite en Pariacoto, a 1312 m, la Tmin de Aija).
+    Devuelve (filas que quedan, filas descartadas)."""
+    med = {}
+    for r in filas:
+        med.setdefault(r["estacion"], []).append(r["tmin_c"])
+    med = {k: sorted(v)[len(v) // 2] for k, v in med.items()}
+    ok = [r for r in filas if abs(r["tmin_c"] - med[r["estacion"]]) <= umbral]
+    return ok, [r for r in filas if abs(r["tmin_c"] - med[r["estacion"]]) > umbral]
+
+
 if __name__ == "__main__":
     ext = Path(sys.argv[1]).resolve()
     s, avisos = senamhi(ext / "senamhi" / "pdf")
@@ -94,14 +106,7 @@ if __name__ == "__main__":
                      for r in csv.DictReader(fh) if r["tmin_c"] and (r["fecha"], r["estacion"]) not in hay]
         todo += extra
         print(f"OCR: {len(extra)} filas nuevas")
-    # Control de plausibilidad, igual para todas las filas: fuera si se aleja > 10 °C de la mediana de su estación
-    # (p. ej. el boletín del 24/07/2024 repite en Pariacoto, a 1312 m, la Tmin de Aija: -0.9 °C).
-    med = {}
-    for r in todo:
-        med.setdefault(r["estacion"], []).append(r["tmin_c"])
-    med = {k: sorted(v)[len(v) // 2] for k, v in med.items()}
-    fuera = [r for r in todo if abs(r["tmin_c"] - med[r["estacion"]]) > 10]
-    todo = [r for r in todo if abs(r["tmin_c"] - med[r["estacion"]]) <= 10]
+    todo, fuera = plausibles(todo)
     print(f"control de plausibilidad: {len(fuera)} filas descartadas",
           [(r["fecha"], r["estacion"], r["tmin_c"]) for r in fuera][:10])
     with open(ext / "tmin_obs.csv", "w", newline="", encoding="utf8") as fh:

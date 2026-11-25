@@ -12,8 +12,11 @@ import re
 import sys
 from pathlib import Path
 
-import fitz
-from rapidocr_onnxruntime import RapidOCR
+try:                                   # solo en el entorno de OCR; parsear() se prueba sin ellos
+    import fitz
+    from rapidocr_onnxruntime import RapidOCR
+except ImportError:
+    fitz = RapidOCR = None
 
 NUM = re.compile(r"^-?\d{1,4}([.,]\d+)?$")
 
