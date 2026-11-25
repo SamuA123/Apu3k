@@ -598,3 +598,17 @@ def test_static_desde_los_pesos(tmp_path):
     assert modelo.static_de_pesos(tmp_path / "sin.pt") is None
     with pytest.raises(FileNotFoundError):
         datos.cargar_static(tmp_path / "no_hay_static.npz", pesos=tmp_path / "sin.pt")
+
+
+def test_bordes_zona_calibrada():
+    lats, lons = np.array([0.0, 1.0, 2.0]), np.array([10.0, 11.0, 12.0])
+    m = np.zeros((3, 3), bool)
+    m[1, 1] = True                                       # una celda aislada: 4 lados
+    seg = nu.bordes_zona(m, lats, lons)
+    assert sorted(seg) == sorted([(10.5, 0.5, 11.5, 0.5), (10.5, 1.5, 11.5, 1.5), (10.5, 0.5, 10.5, 1.5),
+                                  (11.5, 0.5, 11.5, 1.5)])
+    m[1, 2] = True                                       # dos celdas vecinas: el lado común no se dibuja
+    seg = nu.bordes_zona(m, lats, lons)
+    assert len(seg) == 6 and (11.5, 0.5, 11.5, 1.5) not in seg
+    assert nu.bordes_zona(np.zeros((3, 3), bool), lats, lons) == []
+    assert len(nu.bordes_zona(np.ones((3, 3), bool), lats, lons)) == 12   # solo el perímetro de la grilla

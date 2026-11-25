@@ -90,6 +90,27 @@ def celda(lat, lon, lats, lons):
     return int(np.abs(lats - lat).argmin()), int(np.abs(lons - lon).argmin())
 
 
+def bordes_zona(mascara, lats, lons):
+    """Segmentos (lon1, lat1, lon2, lat2) del contorno de las celdas True: cada lado que separa una celda
+    True de una False o del borde de la grilla. Fila 0 = sur."""
+    m = np.asarray(mascara, bool)
+    lats, lons = np.asarray(lats, float), np.asarray(lons, float)
+    dla, dlo = np.diff(lats).mean() / 2, np.diff(lons).mean() / 2
+    seg = []
+    nf, nc = m.shape
+    for i, j in np.argwhere(m):
+        la0, la1, lo0, lo1 = lats[i] - dla, lats[i] + dla, lons[j] - dlo, lons[j] + dlo
+        if i == 0 or not m[i - 1, j]:
+            seg.append((lo0, la0, lo1, la0))          # lado sur
+        if i == nf - 1 or not m[i + 1, j]:
+            seg.append((lo0, la1, lo1, la1))          # lado norte
+        if j == 0 or not m[i, j - 1]:
+            seg.append((lo0, la0, lo0, la1))          # lado oeste
+        if j == nc - 1 or not m[i, j + 1]:
+            seg.append((lo1, la0, lo1, la1))          # lado este
+    return seg
+
+
 # --- Física ----------------------------------------------------------------
 def punto_rocio(t_c, rh):
     """Magnus (a = 17.625, b = 243.04 °C), T en °C y RH en %."""

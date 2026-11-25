@@ -16,7 +16,7 @@ Formato vertical de celular para la demo (390 × 844), con la voz del guion (`gu
 | E10 | 2:30–2:42 | "Compartir por WhatsApp" con el texto | "Listo para reenviar" | `whatsapp.png` |
 | E11 | 2:42–2:50 | Pestaña "3 noches" | "Próximas noches" | `tres_noches.png` |
 | E12 | 2:50–3:15 | Figura de validación con estaciones (aciertos y falsas alarmas) | "[CIFRA] frente a [CIFRA] falsas alarmas" | figura de sesion2apu [PENDIENTE] |
-| E13 | 3:15–3:30 | Pestaña "Mapa": zona nítida y atenuada, estaciones | "Solo calibramos cerca de una estación" | `mapa.png` |
+| E13 | 3:15–3:30 | Pestaña "Mapa": línea de la zona con estación cercana y estaciones con su sesgo | "Solo calibramos cerca de una estación" | `mapa.png` |
 | E14 | 3:30–3:40 | Tarjeta de una parcela lejos de estaciones con su aviso | "Lejos: lo decimos" | `lejos.png` [PENDIENTE: elegir parcela] |
 | E15 | 3:40–4:05 | Montaje rápido: decisión, explicación, mensaje y modo oscuro | "Decide · explica · avisa" | varias |
 | E16 | 4:05–4:30 | Pantalla final: nombre del equipo y repositorio | "Apu3k · [CIFRA: integrantes]" | — |

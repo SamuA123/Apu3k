@@ -128,38 +128,45 @@ def tarjeta(r, cfg):
 
 
 def mapa_minima(Y, times, claves, static, parcelas, cfg, cal=None):
+    """Tmin del modelo SIN calibrar en todo el dominio (sin saltos), con el contorno de la zona calibrada y las
+    estaciones rotuladas con su sesgo. La Tmin calibrada se muestra solo en las tarjetas de las parcelas."""
     pos = {k: i for i, k in enumerate(times)}
     idx = [pos[k] for k in claves if k in pos]
     if not idx:
         st.info("No hay horas de esta noche en los datos descargados.")
         return
     tmin = Y[idx][..., 1].min(0) - 273.15
-    cerca = np.zeros_like(tmin, bool)
-    if cal is not None and cal.prob_valida:
-        cerca = cal.dist < cfg["probabilidad"]["max_km_confiable"]
-        tmin = np.where(cerca, tmin - cal.sesgo, tmin)
+    km = cfg["probabilidad"]["max_km_confiable"]
+    cerca = (cal.dist < km) if cal is not None and cal.prob_valida else np.zeros_like(tmin, bool)
     LA, LO = np.meshgrid(static["wrf_lats"], static["wrf_lons"], indexing="ij")
     dla, dlo = (np.diff(static[k]).mean() / 2 for k in ("wrf_lats", "wrf_lons"))
     df = pd.DataFrame({"lat": (LA - dla).ravel(), "lat2": (LA + dla).ravel(), "lon": (LO - dlo).ravel(),
                        "lon2": (LO + dlo).ravel(), "t": tmin.ravel().round(1), "alt": static["dem"].ravel().round(),
-                       "zona": np.where(cerca.ravel(), "calibrada con estación", "sin estación cercana")})
+                       "zona": np.where(cerca.ravel(), f"con estación a menos de {km:.0f} km", "sin estación cercana")})
     ex, ey = alt.Scale(zero=False, nice=False), alt.Scale(zero=False, nice=False)
-    base = alt.Chart(df).mark_rect().encode(
+    capas = alt.Chart(df).mark_rect().encode(
         x=alt.X("lon:Q", scale=ex, title="Longitud"), x2="lon2:Q", y=alt.Y("lat:Q", scale=ey, title="Latitud"),
-        y2="lat2:Q", color=alt.Color("t:Q", title="°C", scale=alt.Scale(scheme="redblue", reverse=True, domainMid=0),
+        y2="lat2:Q", color=alt.Color("t:Q", title="°C (modelo sin calibrar)",
+                                     scale=alt.Scale(scheme="redblue", reverse=True, domainMid=0),
                                      legend=alt.Legend(orient="top")),
-        tooltip=[alt.Tooltip("t:Q", title="Mínima °C"), alt.Tooltip("alt:Q", title="Altura m"),
+        tooltip=[alt.Tooltip("t:Q", title="Mínima del modelo °C"), alt.Tooltip("alt:Q", title="Altura m"),
                  alt.Tooltip("zona:N", title="Zona")])
-    capas = base
-    if cal is not None:
-        velo = alt.Chart(df[~cerca.ravel()]).mark_rect(color="white", opacity=0.55).encode(
-            x="lon:Q", x2="lon2:Q", y="lat:Q", y2="lat2:Q",
-            tooltip=[alt.Tooltip("t:Q", title="Mínima °C (sin calibrar)"), alt.Tooltip("zona:N", title="Zona")])
-        est = alt.Chart(pd.DataFrame(cal.estaciones)).mark_point(shape="triangle-up", filled=True, size=110,
-                                                                 color="#5b2a86", stroke="white", strokeWidth=1.5,
-                                                                 opacity=1).encode(
-            x="lon:Q", y="lat:Q", tooltip=[alt.Tooltip("nombre:N", title="Estación")])
-        capas = capas + velo + est
+    if cal is not None and cerca.any():
+        bordes = pd.DataFrame(nu.bordes_zona(cerca, static["wrf_lats"], static["wrf_lons"]),
+                              columns=["lon", "lat", "lon2", "lat2"])
+        contorno = alt.Chart(bordes).mark_rule(color="#2b2b2b", strokeWidth=1.6).encode(
+            x="lon:Q", y="lat:Q", x2="lon2:Q", y2="lat2:Q")
+        est = pd.DataFrame(cal.estaciones)
+        est["etiqueta"] = est["sesgo_c"].map(lambda v: f"{v:+.1f}")
+        est["lectura"] = est["sesgo_c"].map(lambda v: f"el modelo sale {abs(v):.1f} °C "
+                                                      f"{'más cálido' if v > 0 else 'más frío'} que la estación")
+        marcas = alt.Chart(est).mark_point(shape="triangle-up", filled=True, size=110, color="#5b2a86",
+                                           stroke="white", strokeWidth=1.5, opacity=1).encode(
+            x="lon:Q", y="lat:Q", tooltip=[alt.Tooltip("nombre:N", title="Estación"),
+                                           alt.Tooltip("lectura:N", title="Sesgo")])
+        rotulos = alt.Chart(est).mark_text(dy=-13, fontSize=11, fontWeight="bold", color="#1f1f1f").encode(
+            x="lon:Q", y="lat:Q", text="etiqueta:N")
+        capas = capas + contorno + marcas + rotulos
     dentro = [p for p in parcelas if nu.celda(p["lat"], p["lon"], static["wrf_lats"], static["wrf_lons"])]
     if dentro:
         pts = alt.Chart(pd.DataFrame(dentro)).mark_point(filled=True, size=90, color="black", stroke="white",
@@ -167,14 +174,14 @@ def mapa_minima(Y, times, claves, static, parcelas, cfg, cal=None):
             x="lon:Q", y="lat:Q", tooltip=[alt.Tooltip("nombre:N", title="Parcela")])
         capas = capas + pts
     bajo0 = int((tmin <= 0).sum())
-    resumen = (f"Mínima de la noche por celda de 3 km: de {nu.texto_t(tmin.min())} a {nu.texto_t(tmin.max())} °C; "
-               f"{bajo0} de {tmin.size} celdas a 0 °C o menos")
+    resumen = (f"Mínima de la noche del modelo sin calibrar, por celda de 3 km: de {nu.texto_t(tmin.min())} a "
+               f"{nu.texto_t(tmin.max())} °C; {bajo0} de {tmin.size} celdas a 0 °C o menos")
     st.altair_chart(capas.properties(height=640), alt=resumen)
-    zonas = (f" Zona nítida: calibrada con una estación a menos de {cfg['probabilidad']['max_km_confiable']:.0f} km "
-             f"({int(cerca.sum())} de {cerca.size} celdas). Zona atenuada: sin estación cercana, valor del modelo sin "
-             "calibrar, solo para comparar. Triángulos: estaciones." if cal is not None else "")
-    st.caption(f"{resumen}.{zonas} Rojo: más cálido; azul: más frío. Los puntos negros son sus parcelas; "
-               "toque una celda para ver su valor.")
+    zonas = (f" La línea encierra la zona con una estación a menos de {km:.0f} km ({int(cerca.sum())} de {cerca.size} "
+             "celdas), donde las tarjetas calibran la mínima. Triángulos: estaciones, con el sesgo del modelo en °C "
+             "(+ = el modelo sale más cálido que la estación)." if cal is not None and cerca.any() else "")
+    st.caption(f"{resumen}.{zonas} El mapa sirve para comparar zonas; la mínima calibrada de cada parcela está en su "
+               "tarjeta. Rojo: más cálido; azul: más frío. Puntos negros: sus parcelas; toque una celda para ver su valor.")
 
 
 def notas_estado(cfg, modo, gfs, calibrado):

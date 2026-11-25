@@ -37,7 +37,7 @@
 
 > Lo comprobamos con [CIFRA: noches] mínimas reales de [CIFRA: 13] estaciones. Sin calibrar, el modelo no detectaba las heladas. Calibrado cerca de una estación, y probado en un año que no vio, detecta [CIFRA: aciertos] de [CIFRA: heladas] con [CIFRA: falsas alarmas] falsas alarmas; el GFS calibrado, [CIFRA] con [CIFRA]. Menos alarmas falsas, con algo menos de aciertos.
 
-> Lejos de las estaciones, la corrección no funciona, y la app lo dice. En el mapa, la zona nítida está calibrada y la atenuada no. Ahí no damos probabilidades: usamos una regla prudente y avisamos que el valor puede desviarse varios grados.
+> Lejos de las estaciones, la corrección no funciona, y la app lo dice. En el mapa, la línea encierra la zona con una estación cerca, y cada estación muestra cuánto se desvía allí el modelo. Ahí no damos probabilidades: usamos una regla prudente y avisamos que el valor puede desviarse varios grados.
 
 ## 5. Por qué es distinto (3:40–4:05)
 
