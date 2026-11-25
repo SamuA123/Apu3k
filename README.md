@@ -43,7 +43,7 @@ Detalle del producto: [app/README.md](app/README.md). Pruebas: `.venv\Scripts\py
 2. Ejecute de principio a fin `train/submission_notebook.ipynb` (solo data oficial; semillas fijas; pensado para Kaggle o Colab con GPU). Genera `submission.csv` y los pesos de `models/`. [PENDIENTE: integrar el notebook en esta rama, score público y privado, y commit final]
 3. La validación temporal (3 cortes) está en `train/validacion.py`.
 
-El producto se probó con torch 2.15.0 en CPU y reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.009 en RH y menos de 0.004 en T, U y V (`app/tests`). El entrenamiento se hizo con torch 2.14.1 (CUDA 12.6).
+El producto se probó con torch 2.15.0 en CPU y reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.009 en RH y menos de 0.004 en T, U y V (`app/tests`). La submission se generó con las versiones de `train/requirements_entrenamiento.txt` (torch 2.14.1 con CUDA 12.6); `requirements.txt` es para el producto.
 
 ## Documentos
 
