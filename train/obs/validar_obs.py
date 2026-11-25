@@ -28,6 +28,7 @@ from gfs_forecast import LATS, LONS, get_gfs_forecast, make_windows   # noqa: E4
 
 MESES = ["2024-07", "2024-08", "2025-06", "2025-07", "2025-08", "2026-06", "2026-07", "2026-08"]
 LAPSE = -6.5 / 1000
+CORREGIR_00UTC = "--sin-corregir-00utc" not in sys.argv     # por defecto, igual que la app (config.toml)
 
 
 def gfs_mes(ext, mes):
@@ -65,6 +66,26 @@ def bilineal(campo, lat, lon):
     i, j = min(int(fi), 15), min(int(fj), 11); a, b = fi - i, fj - j
     return ((campo[..., i, j] * (1 - b) + campo[..., i, j + 1] * b) * (1 - a)
             + (campo[..., i + 1, j] * (1 - b) + campo[..., i + 1, j + 1] * b) * a)
+
+
+def corregir_00utc(Y, horas):
+    """Igual que app/nucleo.corregir_00utc: cada hora 00 UTC = promedio de 23 y 01 UTC (si existen ambas).
+    El WRF de entrenamiento salta a las 00 UTC (reinicio de sus corridas) y el modelo lo reproduce."""
+    pos = {k: i for i, k in enumerate(horas)}
+    Z = np.array(Y, copy=True)
+    for i, k in enumerate(horas):
+        if k.hour == 0:
+            a, b = pos.get(k - pd.Timedelta(hours=1)), pos.get(k + pd.Timedelta(hours=1))
+            if a is not None and b is not None:
+                Z[i] = (Y[a] + Y[b]) / 2
+    return Z
+
+
+def tmin_app(serie, horas, fecha):
+    """Tmin con la ventana de la app: 18:00 del día anterior a 08:00 de `fecha`, hora de Lima (23–13 UTC)."""
+    fin = pd.Timestamp(fecha) + pd.Timedelta(hours=13)
+    m = (horas >= fin - pd.Timedelta(hours=14)) & (horas <= fin)
+    return float(serie[m].min()) if m.sum() >= 13 else np.nan
 
 
 def tmin_noche(serie, horas, fecha, fuente):
@@ -120,14 +141,19 @@ def main(ext, pesos, solo_gfs):
             np.save(cache, red.predecir(redes, norm, Xw, t, device="cpu")[..., 1] - 273.15)
             print(f"modelo {mes}: {time.time() - t0:.0f}s", flush=True)
         Tm = np.load(cache)
+        Tm_cruda = Tm
+        if CORREGIR_00UTC:
+            Tm = corregir_00utc(Tm, horas)
         for _, o in obs[obs.fecha.str[:7] == mes].iterrows():
             e = est.loc[o.estacion]
             filas.append(dict(fecha=o.fecha, estacion=o.estacion, fuente=o.fuente, obs=o.tmin_c,
                               modelo=tmin_noche(Tm[:, int(e.fila), int(e.col)], horas, o.fecha, o.fuente),
-                              gfs=tmin_noche(Tg[o.estacion], horas, o.fecha, o.fuente)))
+                              gfs=tmin_noche(Tg[o.estacion], horas, o.fecha, o.fuente),
+                              modelo_ventana_app=tmin_app(Tm[:, int(e.fila), int(e.col)], horas, o.fecha),
+                              modelo_sin_corr_00=tmin_noche(Tm_cruda[:, int(e.fila), int(e.col)], horas, o.fecha, o.fuente)))
     if solo_gfs:
         return
-    d = pd.DataFrame(filas).dropna()
+    d = pd.DataFrame(filas).dropna(subset=["obs", "modelo", "gfs"])
     d = d.merge(est[["alt_m", "alt_celda", "alt_gfs"]], left_on="estacion", right_index=True)
     d["modelo_alt"] = d.modelo + LAPSE * (d.alt_m - d.alt_celda)
     d["gfs_alt"] = d.gfs + LAPSE * (d.alt_m - d.alt_gfs)

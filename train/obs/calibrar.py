@@ -36,6 +36,9 @@ FUENTES = [
     "https://www.gob.pe/institucion/senamhi/informes-publicaciones). Datos preliminares; solo se usan estadísticas derivadas.",
     "NOAA NCEI, Integrated Surface Database (ISD), estación 84542099999 (SPHZ, Anta): mínima del SYNOP de 12 UTC (KA1).",
 ]
+# Umbrales de decisión de la app (copiados de app/config.toml, rama producto e3d297f; PENDIENTES DE REVISIÓN
+# AGRONÓMICA): Proteger si P(≤0) ≥ 0.3; Vigilar si P(≤0) ≥ 0.1 o P(≤3) ≥ 0.5.
+P_PROTEGER, P_VIGILAR, P_VIGILAR_3 = 0.3, 0.1, 0.5
 PERIODO = "jul–ago 2024, jun–ago 2025 y jun–ago 2026 (SPHZ: 2024–2025)"
 
 
@@ -326,6 +329,22 @@ def main(ext, modelo):
         print(nom, "candidato elegido (todas las estaciones):", cand_all, flush=True)
     T = pd.DataFrame(tablas)
 
+    # ---- frecuencia de alertas de la app frente a heladas observadas (LOYO = zonas con estación) ----
+    q = res["modelo"]["R"].query("esquema == 'LOYO'").copy()
+    q["proteger"] = q.p0 >= P_PROTEGER
+    q["vigilar"] = ~q.proteger & ((q.p0 >= P_VIGILAR) | (q.p3 >= P_VIGILAR_3))
+    q["alerta"] = q.proteger | q.vigilar
+    fr = []
+    for s_, g in list(q.groupby("estacion")) + [("TODAS", q)]:
+        h0, h3 = g.obs <= 0, g.obs <= 3
+        fr.append(dict(estacion=s_, noches=len(g), **{"obs ≤0 %": round(100 * h0.mean()), "obs ≤3 %": round(100 * h3.mean()),
+                  "Proteger %": round(100 * g.proteger.mean()), "Vigilar %": round(100 * g.vigilar.mean()),
+                  "heladas ≤0 con Proteger %": round(100 * g.proteger[h0].mean()) if h0.any() else None,
+                  "heladas ≤0 con alguna alerta %": round(100 * g.alerta[h0].mean()) if h0.any() else None,
+                  "Proteger con obs ≤0 %": round(100 * h0[g.proteger].mean()) if g.proteger.any() else None,
+                  "alertas con obs ≤3 %": round(100 * h3[g.alerta].mean()) if g.alerta.any() else None}))
+    FR = pd.DataFrame(fr)
+
     # ---- exportar (solo U-Net) ----
     R = res["modelo"]["R"]
     cand = res["modelo"]["cand"]
@@ -338,7 +357,7 @@ def main(ext, modelo):
     S = sigma(ps, D)
     loso = T[(T.fuente == "U-Net") & (T.version == "calibrada")].set_index("esquema")
     art = {
-        "version": "1.0",
+        "version": "1.1",
         "creado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "modelo": modelo,
         "fuente": FUENTES,
@@ -355,6 +374,8 @@ def main(ext, modelo):
         "metodo": (f"Sesgo (Tmin_modelo − Tmin_obs) por estación, extendido a la grilla con regresión "
                    f"[{cand[0] or 'solo media'}] e interpolación del residuo con pesos exp(−d/{cand[1]} km − |Δz|/{cand[2]} m) "
                    f"y peso {cand[3]} hacia la regresión (L=0: sin interpolación). σ = sqrt({ps[0]:.2f}² + ({ps[1]:.3f}·d_km)²). "
+                   "La Tmin del modelo se calcula con la corrección de 00 UTC de la app (00 UTC = promedio de 23 y 01 UTC), "
+                   "en la ventana de la observación (07–07 hora local; igual a 18–08 en las noches de validación). "
                    "Tcal = Tmin_modelo − sesgo_c; P(Tmin ≤ u) = Φ((u − Tcal)/σ). Aproximación del producto: la T horaria "
                    "de esa noche se desplaza en la misma cantidad (el sesgo se estimó para la mínima)."),
         "metricas_cv": {f"{r['fuente']} · {r['esquema']} · {r['version']}":
@@ -415,6 +436,13 @@ estación fuera: {", ".join(f"{k} {v:.4f}" for k, v in brs.items())}. Elegido: *
 {("(factor " + str(aj["factor"]) + ")") if aj["tipo"] == "normal_sigma_escalada" else ""} (solo si mejora el Brier en ≥ 0.002).
 
 ![Diagrama de confiabilidad](calibracion_confiabilidad.png)
+
+## Frecuencia de alertas de la app frente a heladas observadas (validación dejando un año fuera)
+Regla de la app (app/config.toml, pendiente de revisión agronómica): Proteger si P(≤0 °C) ≥ {P_PROTEGER};
+Vigilar si P(≤0 °C) ≥ {P_VIGILAR} o P(≤3 °C) ≥ {P_VIGILAR_3}. Una alerta frecuente donde hiela casi todas las
+noches es correcta; la fatiga aparece si la alerta supera mucho a la frecuencia observada.
+
+{a_md(FR)}
 
 ## Conclusión
 - **Donde hay estación** (LOYO: el sesgo se estima con otros años y se aplica a uno nuevo), la U-Net calibrada
