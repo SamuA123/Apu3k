@@ -125,8 +125,38 @@ def gfs_noche_pasada(fecha: date, cfg) -> GFS:
 
 # --- Parcelas --------------------------------------------------------------
 def leer_parcelas(ruta=None):
-    ruta = ruta or PARCELAS
-    return json.loads((ruta if ruta.exists() else EJEMPLO).read_text(encoding="utf-8"))
+    return leer_parcelas_seguro(ruta)[0]
+
+
+def _parcela_valida(p):
+    try:
+        return (isinstance(p, dict) and str(p.get("nombre", "")).strip() and p.get("id")
+                and -90 <= float(p["lat"]) <= 90 and -180 <= float(p["lon"]) <= 180)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def leer_parcelas_seguro(ruta=None):
+    """(lista, aviso). Si el archivo está dañado, lo respalda y devuelve los ejemplos; descarta entradas inválidas."""
+    ruta = Path(ruta or PARCELAS)
+    if not ruta.exists():
+        return json.loads(EJEMPLO.read_text(encoding="utf-8")), ""
+    try:
+        lista = json.loads(ruta.read_text(encoding="utf-8"))
+        if not isinstance(lista, list):
+            raise ValueError("no es una lista")
+    except (OSError, ValueError) as e:
+        copia = ruta.with_name(f"{ruta.stem}.danado-{datetime.now():%Y%m%d-%H%M%S}{ruta.suffix}")
+        try:
+            os.replace(ruta, copia)
+            donde = f" Se guardó una copia en {copia.name}."
+        except OSError:
+            donde = ""
+        return json.loads(EJEMPLO.read_text(encoding="utf-8")), (
+            f"No se pudo leer el archivo de parcelas ({type(e).__name__}); se muestran los ejemplos.{donde}")
+    validas = [p for p in lista if _parcela_valida(p)]
+    aviso = "" if len(validas) == len(lista) else f"Se ignoraron {len(lista) - len(validas)} parcelas con datos inválidos."
+    return validas, aviso
 
 
 def casos_demo(ruta=None):

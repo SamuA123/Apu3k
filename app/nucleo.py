@@ -54,6 +54,29 @@ def horas_noche(fecha: date, inicio: int, fin: int) -> list[str]:
     return [clave_de(a + timedelta(hours=k)) for k in range(int((b - a).total_seconds() // 3600) + 1)]
 
 
+def ventanas(X, times, lags=(2, 1, 0)):
+    """Ventanas del modelo por hora real, no por posición: (N, len(lags), 17, 13, 4).
+
+    Para la hora t y cada desfase L usa la hora t-L (L negativo = hora futura). Si falta, usa la hora
+    disponible más cercana a t-L yendo hacia t, como `ventanas` de train/validacion.py. Así un hueco
+    del GFS no mezcla horas equivocadas."""
+    X, times = np.asarray(X), np.asarray(times).astype(str)
+    pos = {k: i for i, k in enumerate(times)}
+    out = np.empty((len(X), len(lags)) + X.shape[1:], X.dtype)
+    for i, k in enumerate(times):
+        t = utc_de(k)
+        for j, lag in enumerate(lags):
+            paso = -1 if lag > 0 else 1
+            for q in range(lag, 0 if lag > 0 else 1, paso) if lag != 0 else ():
+                c = clave_de(t - timedelta(hours=q))
+                if c in pos:
+                    out[i, j] = X[pos[c]]
+                    break
+            else:
+                out[i, j] = X[i]
+    return out, times
+
+
 # --- Espacio ---------------------------------------------------------------
 def celda(lat, lon, lats, lons):
     """(fila, columna) de la celda más cercana, o None si cae fuera. Fila 0 = sur."""

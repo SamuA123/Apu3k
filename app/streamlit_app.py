@@ -13,7 +13,6 @@ import calibracion as cb
 import datos
 import modelo
 import nucleo as nu
-from gfs_forecast import make_windows
 
 st.set_page_config(page_title="¿Protejo esta noche?", page_icon=":material/ac_unit:", layout="centered")
 
@@ -44,8 +43,8 @@ def referencia_cargada(mtime, percentil):
 @st.cache_data(show_spinner="Calculando mapas de 3 km…", max_entries=6)
 def mapas(clave, modelo_version, _gfs, _static):
     """Las 4 salidas del modelo para todas las horas descargadas."""
-    Xw, times = make_windows(_gfs.X, _gfs.times)
-    return modelo.predecir(Xw, times, _static), np.asarray(times).astype(str)
+    Xw, times = nu.ventanas(_gfs.X, _gfs.times, modelo.lags(_static))
+    return modelo.predecir(Xw, times, _static), times
 
 
 def grafico_parcela(r, um):
@@ -287,7 +286,10 @@ def guardar(lista):
 
 # --- Estado y cabecera -------------------------------------------------------
 cfg = nu.cargar_config()
-st.session_state.setdefault("parcelas", datos.leer_parcelas())
+if "parcelas" not in st.session_state:
+    st.session_state.parcelas, aviso_parcelas = datos.leer_parcelas_seguro()
+    if aviso_parcelas:
+        st.toast(aviso_parcelas, icon=":material/warning:")
 st.session_state.setdefault("editando", None)
 st.session_state.setdefault("n_form", 0)
 

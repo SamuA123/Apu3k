@@ -533,3 +533,53 @@ def test_calibracion_declara_correccion_00utc():
     """Si la app corrige la hora 00 UTC, el sesgo debe haberse estimado con la misma corrección."""
     if CFG["modelo"]["corregir_00utc"]:
         assert _declara_00utc(_CAL_REPO), "el 'metodo' del JSON no declara la corrección de 00 UTC"
+
+
+# --- Robustez (P4)
+def test_ventanas_por_hora_real_con_hueco():
+    h = ["2026070100", "2026070101", "2026070103", "2026070104"]       # falta 02 UTC
+    X = np.arange(4, dtype=float)[:, None, None, None] * np.ones((4, 17, 13, 4))
+    W, t = nu.ventanas(X, h)
+    assert list(t) == h and W.shape == (4, 3, 17, 13, 4)
+    assert [W[2, j, 0, 0, 0] for j in range(3)] == [1, 2, 2]              # 03 UTC: t-2 = 01; t-1 falta -> t
+    assert [W[0, j, 0, 0, 0] for j in range(3)] == [0, 0, 0]              # sin pasado: repite t
+    assert [W[3, j, 0, 0, 0] for j in range(3)] == [2, 2, 3]              # 04 UTC: t-2 falta -> 03 (más cercana hacia t)
+
+
+def test_ventanas_iguales_a_make_windows_si_no_hay_huecos():
+    from gfs_forecast import make_windows
+    h = [nu.clave_de(nu.utc_de("2026070100") + timedelta(hours=k)) for k in range(6)]
+    X = np.random.default_rng(1).normal(size=(6, 17, 13, 4))
+    assert np.array_equal(nu.ventanas(X, h)[0], make_windows(X, h)[0])
+
+
+def test_ventanas_con_horas_futuras():
+    h = [nu.clave_de(nu.utc_de("2026070100") + timedelta(hours=k)) for k in range(4)]
+    X = np.arange(4, dtype=float)[:, None, None, None] * np.ones((4, 17, 13, 4))
+    W, _ = nu.ventanas(X, h, lags=(1, 0, -1))
+    assert [W[1, j, 0, 0, 0] for j in range(3)] == [0, 1, 2]
+    assert [W[3, j, 0, 0, 0] for j in range(3)] == [2, 3, 3]              # sin futuro: repite t
+
+
+def test_parcelas_danadas_se_respaldan(tmp_path):
+    f = tmp_path / "parcelas.json"
+    f.write_text("{ esto no es json", encoding="utf-8")
+    lista, aviso = datos.leer_parcelas_seguro(f)
+    assert lista and all(p["ejemplo"] for p in lista) and "No se pudo leer" in aviso
+    assert not f.exists() and len(list(tmp_path.glob("parcelas.danado-*.json"))) == 1
+
+
+def test_parcelas_invalidas_se_ignoran(tmp_path):
+    f = tmp_path / "parcelas.json"
+    buena = datos.nueva_parcela("Buena", -9.5, -77.5)
+    f.write_text(_json.dumps([buena, {"id": "x", "nombre": "Mala", "lat": "abc", "lon": -77}, {"nombre": "Sin id"}]),
+                 encoding="utf-8")
+    lista, aviso = datos.leer_parcelas_seguro(f)
+    assert lista == [buena] and "2 parcelas" in aviso
+
+
+def test_pesos_danados_dan_error_claro(tmp_path):
+    f = tmp_path / "danado.pt"
+    f.write_bytes(b"no es un archivo de pesos")
+    with pytest.raises(modelo.ModeloNoDisponible, match="dañados o no coinciden"):
+        modelo.predecir(np.zeros((1, 3, 17, 13, 4), np.float32), ["2026070100"], STATIC, ruta=f)
