@@ -170,7 +170,7 @@ def test_mensaje_whatsapp():
     m = nu.mensaje(rs, date(2026, 7, 1), CFG["mensaje"]["es"], "mié 01/07 15:00", ["Umbrales pendientes."])
     assert m.splitlines() == [
         "Helada, noche del mié 01/07 (hora de Lima):",
-        "- Alta: PROTEGER, de 02:00 a 06:00. Mínima cerca de -2 °C.",
+        "- Alta: PROTEGER, de 02:00 a 06:00. Mínima cerca de -1.6 °C.",
         "- Lejos: fuera de la zona que cubre el modelo.",
         "",
         "Umbrales pendientes.",
@@ -181,9 +181,11 @@ def test_mensaje_whatsapp():
 
 def test_mensaje_sin_riesgo_y_redondeo():
     r = nu.evaluar(parcela(nombre="Valle"), Y_fija(15, t=7.5), noche(), STATIC, noche(), CFG)
-    assert nu.linea(r, CFG["mensaje"]["es"]) == "- Valle: sin alerta. Mínima cerca de 8 °C."
-    r = nu.evaluar(parcela(nombre="V"), Y_fija(15, t=-0.4), noche(), STATIC, noche(), CFG)
-    assert "cerca de 0 °C" in nu.linea(r, CFG["mensaje"]["es"])      # sin "-0"
+    assert nu.linea(r, CFG["mensaje"]["es"]) == "- Valle: sin alerta. Mínima cerca de 7.5 °C."
+    r = nu.evaluar(parcela(nombre="V"), Y_fija(15, t=-0.04), noche(), STATIC, noche(), CFG)
+    assert "cerca de 0.0 °C" in nu.linea(r, CFG["mensaje"]["es"])    # sin "-0.0"
+    r = nu.evaluar(parcela(nombre="V"), Y_fija(15, t=3.04), noche(), STATIC, noche(), CFG)
+    assert r.nivel == nu.SIN_ALERTA and "cerca de 3.0 °C" in nu.linea(r, CFG["mensaje"]["es"])
 
 
 def test_quechua_no_se_ofrece_hasta_estar_completo():
@@ -191,6 +193,13 @@ def test_quechua_no_se_ofrece_hasta_estar_completo():
     lleno = CFG["mensaje"] | {"qu": {k: "x" for k in CFG["mensaje"]["es"]}}
     assert "qu" in nu.idiomas(CFG | {"mensaje": lleno})
     assert all(v == "" for v in CFG["mensaje"]["qu"].values())        # nadie lo tradujo automáticamente
+
+
+def test_casos_demo_son_pasados_y_de_ejemplo():
+    casos, parcelas = datos.casos_demo()
+    assert len(casos) >= 2 and all(c.year == 2026 and 6 <= c.month <= 8 for c in casos)
+    assert parcelas and all(p["ejemplo"] and p["nombre"].startswith("EJEMPLO") for p in parcelas)
+    assert all(nu.celda(p["lat"], p["lon"], WLAT, WLON) for p in parcelas)
 
 
 def test_tres_noches_seguidas():

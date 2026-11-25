@@ -241,9 +241,14 @@ def horario(r) -> str:
     return f"de {a:%H}:00 hasta al menos {b:%H}:00" if sigue else f"de {a:%H}:00 a {b:%H}:00"
 
 
+def texto_t(t) -> str:
+    """Un decimal, sin '-0.0': la cifra nunca contradice un umbral entero."""
+    return "" if t is None else f"{round(t, 1) + 0.0:.1f}"
+
+
 def linea(r, plantillas) -> str:
     campos = dict(nombre=r.parcela["nombre"], horario=horario(r) if r.periodos else "",
-                  tmin="" if r.tmin is None else f"{round(r.tmin) + 0:d}")
+                  tmin=texto_t(r.tmin))
     return plantillas[r.nivel].format(**campos)
 
 

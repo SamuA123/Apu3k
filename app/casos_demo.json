@@ -1,0 +1,9 @@
+{
+  "nota": "Noches pasadas de 2026 y parcelas de EJEMPLO (no son lugares reales) para mostrar la app. Elegidas porque el modelo de 3 km y el GFS grueso discrepan.",
+  "parcelas": [
+    {"id": "demoA", "nombre": "EJEMPLO A (zona alta, este)", "lat": -9.455, "lon": -77.623, "altura": null, "ejemplo": true},
+    {"id": "demoB", "nombre": "EJEMPLO B (zona alta, oeste)", "lat": -9.644, "lon": -77.787, "altura": null, "ejemplo": true},
+    {"id": "demoC", "nombre": "EJEMPLO C (valle)", "lat": -9.266, "lon": -77.623, "altura": null, "ejemplo": true}
+  ],
+  "casos": ["2026-06-16", "2026-06-20", "2026-08-06"]
+}

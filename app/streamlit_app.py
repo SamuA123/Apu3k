@@ -139,7 +139,7 @@ def notas_estado(cfg, modo, gfs):
     if cfg["revision_agronomica"] == "PENDIENTE":
         notas.append("Umbrales pendientes de revisión agronómica.")
     if modo == PASADA:
-        notas.append("Noche pasada, solo de ejemplo.")
+        notas.append("Noche pasada, solo de demostración.")
     elif gfs.origen == "respaldo":
         notas.append("Con datos de respaldo: el pronóstico no es el más reciente.")
     return notas
@@ -159,18 +159,18 @@ def compartir(resultados, fecha, cfg, descarga, notas):
         st.caption("Toque el ícono de copiar del recuadro y péguelo en WhatsApp.")
 
 
-def tres_noches(Y, times, static, cfg, primera, ahora):
+def tres_noches(Y, times, static, cfg, primera, ahora, parcelas):
     fechas = nu.noches(primera, cfg["mensaje"]["noches_adelante"])
     st.caption("La confianza del pronóstico baja con el plazo: la última noche es la menos segura. "
                "Revise de nuevo cada tarde.")
     desde = ahora.replace(minute=0, second=0, microsecond=0)
     filas = []
-    for p in st.session_state.parcelas:
+    for p in parcelas:
         fila = {"Parcela": p["nombre"]}
         for k, f in enumerate(fechas):
             r = nu.evaluar(p, Y, times, static, nu.horas_noche(f, cfg["noche"]["inicio"], cfg["noche"]["fin"]),
                            cfg, desde if k == 0 else None)
-            t = "" if r.tmin is None or r.nivel in (nu.SIN_DATOS, nu.FUERA) else f" · {round(r.tmin) + 0} °C"
+            t = "" if r.tmin is None or r.nivel in (nu.SIN_DATOS, nu.FUERA) else f" · {nu.texto_t(r.tmin)} °C"
             fila[nu.texto_dia(f)] = TITULOS[r.nivel] + t
         filas.append(fila)
     st.table(pd.DataFrame(filas).set_index("Parcela"), alt="Decisión y mínima por parcela en las próximas noches")
@@ -180,6 +180,9 @@ def tres_noches(Y, times, static, cfg, primera, ahora):
 def pagina_parcelas(static):
     lista = st.session_state.parcelas
     la, lo = static["wrf_lats"], static["wrf_lons"]
+    if st.session_state.get("caso"):
+        st.info("Está viendo un caso de demostración con parcelas de ejemplo. Estas son sus parcelas, "
+                "que no cambian.", icon=":material/info:")
     st.caption(f"Zona cubierta: latitud {la.min():.2f} a {la.max():.2f}, longitud {lo.min():.2f} a {lo.max():.2f}.")
     if any(p.get("ejemplo") for p in lista):
         st.info("Hay parcelas de ejemplo, no son lugares reales. Agregue las suyas y elimine estas.",
@@ -257,15 +260,32 @@ ini, fin = cfg["noche"]["inicio"], cfg["noche"]["fin"]
 noche_hoy = nu.noche_actual(ahora, fin)
 modo = st.segmented_control("Noche", [HOY, MANANA, PASADA], default=HOY, key="modo", required=True,
                             width="stretch", label_visibility="collapsed")
+casos, parcelas_demo = datos.casos_demo()
+caso = None
 if modo == PASADA:
     tope = noche_hoy - timedelta(days=3)
-    fecha = st.date_input("Noche que empieza el", value=min(date(2026, 7, 15), tope), min_value=date(2024, 1, 1),
-                          max_value=tope, format="DD/MM/YYYY", key="fecha")
+    casos = [c for c in casos if c <= tope]
+    st.session_state.setdefault("fecha", min(date(2026, 7, 15), tope))
+
+    def elegir_caso():
+        if st.session_state.caso is not None:
+            st.session_state.fecha = st.session_state.caso
+
+    fecha = st.date_input("Noche que empieza el", min_value=date(2024, 1, 1), max_value=tope, format="DD/MM/YYYY",
+                          key="fecha", on_change=lambda: st.session_state.update(caso=None))
+    if casos:
+        st.pills("Casos de demostración (noches pasadas)", casos, format_func=nu.texto_dia, key="caso",
+                 on_change=elegir_caso)
     if fecha is None:
         st.info("Elija una fecha.")
         st.stop()
+    caso = st.session_state.get("caso")
+    if caso is not None and caso != fecha:
+        caso = None
 else:
+    st.session_state.pop("caso", None)
     fecha = noche_hoy + timedelta(days=1 if modo == MANANA else 0)
+parcelas = parcelas_demo if caso else st.session_state.parcelas
 
 try:
     with st.spinner("Buscando el pronóstico GFS…"):
@@ -289,7 +309,7 @@ if cfg["modelo"]["corregir_00utc"]:
     Y, sin_corregir = nu.corregir_00utc(Y, times)
     sin_corregir = [k for k in sin_corregir if k in claves]
 desde = ahora.replace(minute=0, second=0, microsecond=0) if modo == HOY else None
-resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde) for p in st.session_state.parcelas),
+resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde) for p in parcelas),
                     key=lambda r: (nu.ORDEN[r.nivel], 99 if r.tmin is None else r.tmin))
 
 bajado = gfs.descargado.astimezone(nu.LIMA)
@@ -297,7 +317,10 @@ descarga = ("archivo de una noche pasada" if modo == PASADA
             else f"descargado {nu.texto_dia(bajado)} {bajado:%H:%M}")
 st.markdown(f"**Noche del {nu.texto_dia(fecha)}** · {ini}:00 a {fin:02d}:00, hora de Lima  \n"
             f":gray[GFS de Open-Meteo, {descarga}]")
-if modo == PASADA:
+if caso:
+    st.info("Noche pasada con parcelas de ejemplo, no lugares reales. Sirve para mostrar la app.",
+            title="Caso de demostración", icon=":material/history:")
+elif modo == PASADA:
     st.caption("Noche pasada: pronóstico archivado, no una medición.")
 elif gfs.origen == "respaldo":
     edad = (ahora - gfs.descargado).total_seconds() / 3600
@@ -340,16 +363,16 @@ with tab_dec:
             tarjeta(r, cfg)
         G = nu.gfs_grueso(gfs.X, static)
         contraste(resultados, {p["id"]: nu.evaluar(p, G, gfs.times, static, claves, cfg, desde)
-                               for p in st.session_state.parcelas})
+                               for p in parcelas})
 
 with tab_3n:
     if tab_3n.open:
         if modo == PASADA:
             st.info("Disponible con el pronóstico actual. Elija «Esta noche» o «Mañana».")
-        elif not st.session_state.parcelas:
+        elif not parcelas:
             st.info("Agregue su primera parcela en la pestaña Parcelas.")
         else:
-            tres_noches(Y, times, static, cfg, noche_hoy, ahora)
+            tres_noches(Y, times, static, cfg, noche_hoy, ahora, parcelas)
 
 with tab_par:
     if tab_par.open:
@@ -357,7 +380,7 @@ with tab_par:
 
 with tab_map:
     if tab_map.open:
-        mapa_minima(Y, times, claves, static, st.session_state.parcelas)
+        mapa_minima(Y, times, claves, static, parcelas)
 
 with tab_inf:
     um = cfg["umbrales"]

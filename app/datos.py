@@ -17,7 +17,7 @@ from gfs_forecast import get_gfs_forecast
 APP = Path(__file__).resolve().parent
 CACHE = APP / "cache"
 STATIC = APP.parent / "data" / "static.npz"
-PARCELAS, EJEMPLO = APP / "parcelas.json", APP / "parcelas_ejemplo.json"
+PARCELAS, EJEMPLO, CASOS = APP / "parcelas.json", APP / "parcelas_ejemplo.json", APP / "casos_demo.json"
 _candado = threading.Lock()
 ARCHIVO_ACTUAL = "gfs_actual_84h.npz"   # 84 h: cubre las próximas 3 noches
 _fallos: dict = {}        # ruta -> (momento, excepción): evita insistir en cada recarga de la página
@@ -127,6 +127,12 @@ def gfs_noche_pasada(fecha: date, cfg) -> GFS:
 def leer_parcelas(ruta=None):
     ruta = ruta or PARCELAS
     return json.loads((ruta if ruta.exists() else EJEMPLO).read_text(encoding="utf-8"))
+
+
+def casos_demo(ruta=None):
+    """Noches pasadas y parcelas de ejemplo para mostrar la app."""
+    d = json.loads((ruta or CASOS).read_text(encoding="utf-8"))
+    return [date.fromisoformat(f) for f in d["casos"]], d["parcelas"]
 
 
 def guardar_parcelas(lista, ruta=None):
