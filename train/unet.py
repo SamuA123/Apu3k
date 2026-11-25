@@ -20,7 +20,7 @@ from validacion import DATA, VARS, climatologia, dev, horas
 from red import Red
 
 BASE = dict(w=48, unet=True, gfs_pos=8, est=8, k_global=0, drop=0.1, ruido=0.0, loss="mse",
-            epocas=30, lr=2e-3, wd=1e-2, bs=32, dem_feats=True)
+            epocas=30, lr=2e-3, wd=1e-2, bs=32, dem_feats=True, pesos_var=(1, 1, 1, 1), tau=0)
 CONFIGS = {
     "unet": {},
     "unet_rmse": dict(loss="rmse"),
@@ -33,6 +33,15 @@ CONFIGS = {
     "unet_ep15": dict(loss="rmse", epocas=15),
     "unet_ep60": dict(loss="rmse", epocas=60),
     "unet_sin_relieve": dict(loss="rmse", dem_feats=False),
+    "g_viento": dict(loss="rmse", k_global=48, pesos_var=(0.8, 0.8, 1.2, 1.2)),
+    "g_k96": dict(loss="rmse", k_global=96),
+    "g_w64": dict(loss="rmse", k_global=48, w=64),
+    "g_ep40": dict(loss="rmse", k_global=48, epocas=40),
+    "g_rec20": dict(loss="rmse", k_global=48, tau=20),
+    "g_rec45": dict(loss="rmse", k_global=48, tau=45),
+    "g_pasado6": dict(loss="rmse", k_global=48, lags=(5, 4, 3, 2, 1, 0)),
+    "g_pasado12": dict(loss="rmse", k_global=48, lags=(12, 9, 6, 3, 2, 1, 0)),
+    "g_futuro3": dict(loss="rmse", k_global=48, lags=(2, 1, 0, -1, -2, -3)),  # SOLO local: pendiente de reglas
 }
 
 
@@ -54,14 +63,20 @@ def entrenar(X, Y, t, semilla, **cfg):
     nb = -(-len(x) // c["bs"])
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=c["lr"], total_steps=c["epocas"] * nb)
     net.train()
+    if c["tau"]:  # muestreo con más peso a lo reciente (días); mismo número de pasos
+        dias = (pd.to_datetime(t, format="%Y%m%d%H") - pd.to_datetime(t[-1], format="%Y%m%d%H")).total_seconds() / 86400
+        pr = np.exp(np.asarray(dias) / c["tau"])
+        pr = pr / pr.sum()
     for _ in range(c["epocas"]):
-        for b in np.array_split(rng.permutation(len(x)), nb):
+        orden = rng.choice(len(x), len(x), p=pr) if c["tau"] else rng.permutation(len(x))
+        for b in np.array_split(orden, nb):
             b = torch.as_tensor(b, device=dev)
             xb = x[b]
             if c["ruido"]:  # desplazamiento por variable, común a toda la ventana
                 xb = xb + c["ruido"] * torch.randn(len(b), 1, 1, 1, 4, device=dev)
             e = ((net(xb, h[b]) - y[b]) ** 2).mean((0, 1, 2))
-            loss = e.mean() if c["loss"] == "mse" else (e + 1e-6).sqrt().mean()
+            pv = torch.tensor(c["pesos_var"], device=dev, dtype=torch.float32)
+            loss = (e * pv).mean() if c["loss"] == "mse" else ((e + 1e-6).sqrt() * pv).mean()
             opt.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), 1.0)
@@ -99,7 +114,7 @@ if __name__ == "__main__":
     for n in a.nombres:
         t0 = time.time()
         fn = V.baseline_starter if n == "starter" else modelo(**CONFIGS[n])
-        R = V.evaluar(fn, n, tuple(a.semillas))
+        R = V.evaluar(fn, n, tuple(a.semillas), {**BASE, **CONFIGS.get(n, {})}.get("lags", (2, 1, 0)))
         todo.append(R)
         g = R.groupby("corte", sort=False)[["skill"] + [f"skill_{v}" for v in VARS]].mean().round(3)
         print(f"\n{n}  ({time.time() - t0:.0f}s)\n{g.to_string()}", flush=True)

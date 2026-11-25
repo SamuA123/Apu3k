@@ -30,13 +30,15 @@ def climatologia(Y, t):
 
 
 def ventanas(X, t, lags=(2, 1, 0)):
-    """Si falta una hora previa, usa la fila disponible más cercana hacia adelante, hasta t."""
+    """lags en horas antes de t (negativos = horas futuras del GFS). Si falta una hora,
+    usa la disponible más cercana en dirección a t."""
     ts = pd.to_datetime(t, format="%Y%m%d%H")
     pos = {k: i for i, k in enumerate(ts)}
     out = np.empty((len(X), len(lags)) + X.shape[1:], np.float32)
     for i, k in enumerate(ts):
         for j, lag in enumerate(lags):
-            out[i, j] = X[next(pos[k - pd.Timedelta(hours=q)] for q in range(lag, -1, -1)
+            paso = -1 if lag >= 0 else 1
+            out[i, j] = X[next(pos[k - pd.Timedelta(hours=q)] for q in range(lag, paso, paso)
                                if k - pd.Timedelta(hours=q) in pos)]
     return out
 
@@ -45,9 +47,9 @@ def rmse(P, Y):
     return np.sqrt(((P.astype(np.float64) - Y) ** 2).mean((0, 1, 2)))
 
 
-def evaluar(fn, nombre, semillas=(0, 1, 2)):
+def evaluar(fn, nombre, semillas=(0, 1, 2), lags=(2, 1, 0)):
     tr = np.load(DATA / "train.npz")
-    W, Y, t = ventanas(tr["X"], tr["times"].astype(str)), tr["Y"], tr["times"].astype(str)
+    W, Y, t = ventanas(tr["X"], tr["times"].astype(str), lags), tr["Y"], tr["times"].astype(str)
     ts = pd.to_datetime(t, format="%Y%m%d%H")
     filas = []
     for corte, (a, b) in CORTES.items():

@@ -41,12 +41,13 @@ class Bloque(nn.Module):
 
 
 class Red(nn.Module):
-    """Entrada: x (B, 3, 17, 13, 4) GFS normalizado [t-2, t-1, t], h (B,) hora UTC.
+    """Entrada: x (B, L, 17, 13, 4) GFS normalizado en las horas de c["lags"] (por defecto t-2, t-1, t), h (B,) hora UTC.
     Salida: (B, 70, 35, 4) anomalía normalizada respecto de la climatología horaria. Fila 0 = sur."""
 
     def __init__(self, c, static):
         super().__init__()
         self.c, w = c, c["w"]
+        nx = 4 * len(c.get("lags", (2, 1, 0)))  # canales GFS de entrada
         LAT, LON = np.meshgrid(static["wrf_lats"], static["wrf_lons"], indexing="ij")
         g, o = static["gfs_lats"], static["gfs_lons"]
         self.register_buffer("grid", _t(np.stack([(LON - o[0]) / (o[-1] - o[0]) * 2 - 1,
@@ -55,9 +56,9 @@ class Red(nn.Module):
         self.register_buffer("rel", _t(dem)[None])
         self.pos = nn.Parameter(torch.zeros(1, c["gfs_pos"], 17, 13))
         self.est = nn.Parameter(torch.zeros(1, c["est"], 70, 35))
-        self.enc = nn.Sequential(nn.Conv2d(14 + c["gfs_pos"], w, 3, padding=1), nn.GELU(), nn.Dropout2d(c["drop"]),
+        self.enc = nn.Sequential(nn.Conv2d(nx + 2 + c["gfs_pos"], w, 3, padding=1), nn.GELU(), nn.Dropout2d(c["drop"]),
                                  nn.Conv2d(w, w, 3, padding=1), nn.GELU())
-        e, p = w + 12 + 2 + len(dem) + c["est"], c["drop"]
+        e, p = w + nx + 2 + len(dem) + c["est"], c["drop"]
         if c["unet"]:
             self.d1, self.d2, self.d3 = Bloque(e, w, 0.0), Bloque(w, 2 * w, p), Bloque(2 * w, 2 * w, p)
             self.u2, self.u1 = Bloque(4 * w, w, p), Bloque(2 * w, w, 0.0)
@@ -66,13 +67,13 @@ class Red(nn.Module):
         self.out = nn.Conv2d(w, 4, 1)
         if c["k_global"]:
             k = c["k_global"]
-            self.glob = nn.Sequential(nn.Flatten(), nn.Linear(14 * 221, 128), nn.GELU(), nn.Dropout(0.3),
+            self.glob = nn.Sequential(nn.Flatten(), nn.Linear((nx + 2) * 221, 128), nn.GELU(), nn.Dropout(0.3),
                                       nn.Linear(128, k))
             self.mapas = nn.Parameter(torch.randn(k, 4, 70, 35) * 0.01)
 
     def forward(self, x, h):
         B = len(x)
-        x = x.permute(0, 1, 4, 2, 3).reshape(B, 12, 17, 13)
+        x = x.permute(0, 1, 4, 2, 3).reshape(B, -1, 17, 13)
         ang = 2 * np.pi * h / 24
         hh = torch.stack([torch.sin(ang), torch.cos(ang)], 1)[..., None, None]
         xh = torch.cat([x, hh.expand(B, 2, 17, 13)], 1)
