@@ -5,13 +5,18 @@ Los pesos guardan la red y la normalización (mu, sd, climatología, asd), para 
 no necesite train.npz.
 """
 import argparse
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # cuBLAS determinista
 import torch
 
+torch.use_deterministic_algorithms(True)
+torch.backends.cudnn.deterministic = True
+torch.backends.cudnn.benchmark = False
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validacion import DATA, VARS, ventanas
 from unet import BASE, CONFIGS, entrenar, predecir
@@ -26,8 +31,9 @@ if __name__ == "__main__":
 
     tr, te = np.load(DATA / "train.npz"), np.load(DATA / "test.npz")
     ttr, tte = tr["times"].astype(str), te["times"].astype(str)
-    Wtr, Wte = ventanas(tr["X"], ttr), ventanas(te["X"], tte)
     cfg = {**BASE, **CONFIGS[a.nombre]}
+    lags = tuple(cfg.get("lags", (2, 1, 0)))
+    Wtr, Wte = ventanas(tr["X"], ttr, lags), ventanas(te["X"], tte, lags)
 
     P, pesos = [], []
     for s in a.semillas:
@@ -53,7 +59,7 @@ if __name__ == "__main__":
     sub.to_csv(salida, index=False)
     (RAIZ / "models").mkdir(exist_ok=True)
     torch.save({"config": cfg, "semillas": a.semillas, "pesos": pesos,
-                "norm": {k: torch.tensor(np.asarray(v)) for k, v in st.items()}},
+                "norm": {k: torch.tensor(np.asarray(v)) for k, v in st.items() if k in ("mu", "sd", "C", "asd")}},
                RAIZ / "models" / f"{etiqueta}.pt")
     print("CSV:", salida, sub.shape)
     print("medias", sub[VARS].mean().round(3).to_dict())
