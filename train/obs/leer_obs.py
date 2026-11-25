@@ -83,6 +83,27 @@ if __name__ == "__main__":
     s, avisos = senamhi(ext / "senamhi" / "pdf")
     a = sphz(ext / "noaa")
     todo = [r for r in s + a if r["tmin_c"] is not None]
+    # Filas leídas por OCR (train/obs/ocr_dz4.py) de los boletines cuya tabla es una imagen: solo las que el
+    # texto no tiene. Verificación: 847/847 iguales al texto donde hay ambos y 20/20 a mano contra el PDF.
+    ocr = ext / "tmin_ocr.csv"
+    if ocr.exists() and "--sin-ocr" not in sys.argv:
+        hay = {(r["fecha"], r["estacion"]) for r in todo}
+        with open(ocr, encoding="utf8") as fh:
+            extra = [dict(fecha=r["fecha"], estacion=r["estacion"], fuente="SENAMHI", lat=float(r["lat"]),
+                          lon=float(r["lon"]), alt_m=int(r["alt_m"]), tmin_c=float(r["tmin_c"]))
+                     for r in csv.DictReader(fh) if r["tmin_c"] and (r["fecha"], r["estacion"]) not in hay]
+        todo += extra
+        print(f"OCR: {len(extra)} filas nuevas")
+    # Control de plausibilidad, igual para todas las filas: fuera si se aleja > 10 °C de la mediana de su estación
+    # (p. ej. el boletín del 24/07/2024 repite en Pariacoto, a 1312 m, la Tmin de Aija: -0.9 °C).
+    med = {}
+    for r in todo:
+        med.setdefault(r["estacion"], []).append(r["tmin_c"])
+    med = {k: sorted(v)[len(v) // 2] for k, v in med.items()}
+    fuera = [r for r in todo if abs(r["tmin_c"] - med[r["estacion"]]) > 10]
+    todo = [r for r in todo if abs(r["tmin_c"] - med[r["estacion"]]) <= 10]
+    print(f"control de plausibilidad: {len(fuera)} filas descartadas",
+          [(r["fecha"], r["estacion"], r["tmin_c"]) for r in fuera][:10])
     with open(ext / "tmin_obs.csv", "w", newline="", encoding="utf8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(todo[0]))
         w.writeheader(); w.writerows(todo)

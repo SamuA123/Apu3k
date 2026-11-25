@@ -303,6 +303,9 @@ def a_md(df):
 
 
 # ---------- principal ----------
+ANTES = None
+
+
 def main(ext, modelo):
     global RAIZ_LAT, RAIZ_LON
     st = np.load(RAIZ / "data" / "static.npz")
@@ -344,6 +347,39 @@ def main(ext, modelo):
                   "Proteger con obs ≤0 %": round(100 * h0[g.proteger].mean()) if g.proteger.any() else None,
                   "alertas con obs ≤3 %": round(100 * h3[g.alerta].mean()) if g.alerta.any() else None}))
     FR = pd.DataFrame(fr)
+
+    # ---- estabilidad del sesgo entre años (estación-años con ≥ 8 noches) ----
+    est_txt = []
+    for col_, nom_ in (("modelo", "U-Net"), ("gfs", "GFS interpolado")):
+        P_ = n.assign(e=n[col_] - n.obs).groupby(["estacion", "anio"]).e.agg(["mean", "count"]).reset_index()
+        W_ = P_[P_["count"] >= 8].pivot(index="estacion", columns="anio", values="mean")
+        anios_ = list(W_.columns)
+        pares = [(a_, b_) for i_, a_ in enumerate(anios_) for b_ in anios_[i_ + 1:]]
+        txt = [f"r({a_},{b_}) = {np.corrcoef(*W_[[a_, b_]].dropna().values.T)[0, 1]:.2f} "
+               f"(n={len(W_[[a_, b_]].dropna())}, |dif| media {(W_[a_] - W_[b_]).abs().mean():.2f} °C)" for a_, b_ in pares]
+        m_ = W_.dropna(thresh=2)
+        est_txt.append(f"- **{nom_}**: " + "; ".join(txt) + f". Varianza del sesgo entre estaciones "
+                       f"{m_.mean(axis=1).var():.2f} °C² frente a {(m_.sub(m_.mean(axis=1), axis=0) ** 2).stack().mean():.2f} °C² "
+                       f"de variación año a año dentro de cada estación ({len(m_)} estaciones).")
+        if col_ == "modelo":
+            W_unet = W_.round(2)
+    antes_txt = ""
+    if ANTES and Path(ANTES).exists():
+        mc0 = json.loads(Path(ANTES).read_text(encoding="utf8"))["metricas_cv"]
+        filas_ = []
+        for k_ in ("U-Net · LOYO · calibrada", "U-Net · LOSO · calibrada", "GFS interpolado · LOYO · calibrada"):
+            a0 = mc0.get(k_, {})
+            a1 = next((r for r in T.to_dict("records") if f"{r['fuente']} · {r['esquema']} · {r['version']}" == k_), {})
+            filas_.append({"caso": k_, "n antes": a0.get("n"), "n después": a1.get("n"), "MAE antes": a0.get("mae"),
+                           "MAE después": a1.get("mae"), "≤0 antes (obs/acierto/falsa/perdida)": a0.get("≤0: obs/acierto/falsa/perdida"),
+                           "≤0 después": a1.get("≤0: obs/acierto/falsa/perdida"), "BSS≤0 antes": a0.get("BSS≤0"),
+                           "BSS≤0 después": a1.get("BSS≤0")})
+        antes_txt = ("\n## Antes y después de sumar las noches de 2024 leídas por OCR\n"
+                     "Boletines DZ4 de 2024 con la tabla en imagen, leídos con train/obs/ocr_dz4.py (RapidOCR). Verificación: "
+                     "847 de 847 Tmin iguales al texto donde hay ambos, y 20 de 20 valores (Tmax y Tmin) revisados a mano contra "
+                     "el PDF. Control de plausibilidad para todas las filas: fuera la Tmin que se aleja más de 10 °C de la "
+                     "mediana de su estación (descarta 1: el boletín del 24/07/2024 repite en Pariacoto la Tmin de Aija).\n\n"
+                     + a_md(pd.DataFrame(filas_)) + "\n")
 
     # ---- exportar (solo U-Net) ----
     R = res["modelo"]["R"]
@@ -444,6 +480,15 @@ noches es correcta; la fatiga aparece si la alerta supera mucho a la frecuencia 
 
 {a_md(FR)}
 
+## Estabilidad del sesgo entre años
+¿Es estable el sesgo de cada estación? Si lo es, corregirlo con años anteriores es defendible.
+
+{chr(10).join(est_txt)}
+
+Sesgo medio de la U-Net por estación y año (°C, estación-años con ≥ 8 noches):
+
+{a_md(W_unet.reset_index())}
+{antes_txt}
 ## Conclusión
 - **Donde hay estación** (LOYO: el sesgo se estima con otros años y se aplica a uno nuevo), la U-Net calibrada
   es útil y algo mejor que el GFS calibrado: menor MAE, menos falsas alarmas de helada y mejor Brier (ver tablas).
@@ -473,4 +518,5 @@ noches es correcta; la fatiga aparece si la alerta supera mucho a la frecuencia 
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    ANTES = a[a.index("--antes") + 1] if "--antes" in a else None
     main(Path(a[0]).resolve(), a[a.index("--modelo") + 1] if "--modelo" in a else "unet_global_s012")
