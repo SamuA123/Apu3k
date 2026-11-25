@@ -180,7 +180,7 @@ def _explicar(r, um):
             r.porque.append(f"Punto de rocío de {td:.1f} °C, {t - td:.1f} °C bajo la temperatura "
                             f"(humedad {s['rh'][i]:.0f} %): si hiela, podría no verse escarcha.")
         if w < um["viento_calma_ms"]:
-            r.porque.append(f"Viento calmado ({w:.1f} m/s): el aire frío tiende a quedarse en las partes bajas.")
+            r.porque.append(f"Viento calmado ({w:.1f} m/s): sin viento que mezcle el aire, el frío se acumula cerca del suelo.")
         else:
             r.porque.append(f"Viento de {w:.1f} m/s desde el {rumbo(s['u'][i], s['v'][i])}: el aire se mezcla más.")
     if (r.n == 2).any() and not (s["t"] <= um["t_proteger_c"]).any():
