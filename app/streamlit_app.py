@@ -95,9 +95,9 @@ def tarjeta(r, cfg):
             st.metric("Mínima", f"{r.tmin:.1f} °C", width="content")
             st.metric("Humedad", f"{r.serie['rh'][i]:.0f} %", width="content")
             st.metric("Punto de rocío", f"{r.serie['rocio'][i]:.1f} °C", width="content")
-            st.metric("Viento", f"{r.serie['viento'][i]:.1f} m/s", width="content",
-                      help=f"Desde el {nu.rumbo(r.serie['u'][i], r.serie['v'][i])}")
-        st.caption(f"Valores a la hora más fría ({nu.texto_hora(nu.a_lima(r.claves[i]))}).")
+            st.metric("Viento", f"{r.serie['viento'][i]:.1f} m/s", width="content")
+        st.caption(f"Valores a la hora más fría ({nu.texto_hora(nu.a_lima(r.claves[i]))}). "
+                   f"Viento desde el {nu.rumbo(r.serie['u'][i], r.serie['v'][i])}.")
         with st.expander("Por qué y hora por hora", icon=":material/query_stats:"):
             for p in r.porque:
                 st.markdown(f"- {p}")
@@ -130,8 +130,12 @@ def mapa_minima(Y, times, claves, static, parcelas):
                                                           strokeWidth=2, opacity=1).encode(
             x="lon:Q", y="lat:Q", tooltip=[alt.Tooltip("nombre:N", title="Parcela")])
         capas = base + pts
-    st.altair_chart(capas.properties(height=640), alt="Mapa de temperatura mínima de la noche a 3 km")
-    st.caption("Temperatura mínima de la noche por celda de 3 km. Los puntos son sus parcelas.")
+    bajo0 = int((tmin <= 0).sum())
+    resumen = (f"Mínima de la noche por celda de 3 km: de {nu.texto_t(tmin.min())} a {nu.texto_t(tmin.max())} °C; "
+               f"{bajo0} de {tmin.size} celdas a 0 °C o menos")
+    st.altair_chart(capas.properties(height=640), alt=resumen)
+    st.caption(f"{resumen}. Rojo: más cálido; azul: más frío. Los puntos negros son sus parcelas; "
+               "toque una celda para ver su valor.")
 
 
 def notas_estado(cfg, modo, gfs):
@@ -203,17 +207,17 @@ def pagina_parcelas(static):
                     st.rerun()
 
     ed = next((p for p in lista if p["id"] == st.session_state.editando), None)
-    st.subheader(f"Editar {ed['nombre']}" if ed else "Agregar parcela")
+    st.subheader(f"Editar {ed['nombre']}" if ed else "Agregar parcela", anchor=False)
     suf = ed["id"] if ed else f"nueva{st.session_state.n_form}"
     with st.form(f"form_{suf}"):
         nombre = st.text_input("Nombre", value=ed["nombre"] if ed else "", key=f"nom_{suf}", max_chars=60)
-        lat = st.number_input("Latitud", value=ed["lat"] if ed else None, format="%.5f", key=f"lat_{suf}",
-                              placeholder="-9.53000", help="Negativa, en grados decimales")
-        lon = st.number_input("Longitud", value=ed["lon"] if ed else None, format="%.5f", key=f"lon_{suf}",
-                              placeholder="-77.53000", help="Negativa, en grados decimales")
+        lat = st.number_input("Latitud (negativa, en grados decimales)", value=ed["lat"] if ed else None,
+                              format="%.5f", key=f"lat_{suf}", placeholder="-9.53000")
+        lon = st.number_input("Longitud (negativa, en grados decimales)", value=ed["lon"] if ed else None,
+                              format="%.5f", key=f"lon_{suf}", placeholder="-77.53000")
         alt_ini = float(ed["altura"]) if ed and ed.get("altura") is not None else None
         altura = st.number_input("Altura en metros (opcional)", value=alt_ini, format="%.0f", key=f"alt_{suf}")
-        enviado = st.form_submit_button("Guardar", key=f"ok_{suf}", type="primary", width="stretch",
+        enviado = st.form_submit_button("Guardar", key=f"ok_{suf}", width="stretch",
                                         icon=":material/save:")
     if enviado:
         try:
@@ -394,6 +398,10 @@ with tab_inf:
 - No se muestran probabilidades porque todavía no están calibradas.
 - El modelo reproduce el WRF del proyecto de investigación, sin calibrar contra estaciones. En la puna podría
   subestimar el frío: falta compararlo con estaciones de SENAMHI.
+- En el invierno de 2026, entre 3900 y 4100 m, estos umbrales dieron aviso muchas noches, casi siempre por aire
+  frío, calmado y seco y no por bajar de 0 °C. El equipo revisará la regla con agrónomos.
+- Sus parcelas se guardan solo en esta computadora (`app/parcelas.json`); la app no las envía a ningún servicio.
+  A Open-Meteo solo se le pide el pronóstico de la zona, no la ubicación de sus parcelas.
 """)
     if cfg["modelo"]["corregir_00utc"]:
         st.markdown("- La hora de las 19:00 (00 UTC) se reemplaza por el promedio de las 18:00 y las 20:00: el WRF "
