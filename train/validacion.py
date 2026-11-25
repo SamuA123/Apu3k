@@ -17,7 +17,9 @@ VARS = ["RH", "T", "U", "V"]
 DIV_KAGGLE = np.array([25.360, 2.0652, 2.6776, 2.0876])
 CORTES = {"abril": ("2024041000", "2024042323"),
           "mayo": ("2024051600", "2024053023"),
-          "junio": ("2024061600", "2024063023")}
+          "junio": ("2024061600", "2024063023"),
+          # simula el salto de estación del test: entrena solo hasta el 15 de mayo y evalúa fines de junio
+          "lejano": ("2024061600", "2024063023", "2024051600")}
 dev = "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -52,8 +54,8 @@ def evaluar(fn, nombre, semillas=(0, 1, 2), lags=(2, 1, 0)):
     W, Y, t = ventanas(tr["X"], tr["times"].astype(str), lags), tr["Y"], tr["times"].astype(str)
     ts = pd.to_datetime(t, format="%Y%m%d%H")
     filas = []
-    for corte, (a, b) in CORTES.items():
-        ini = pd.to_datetime(a, format="%Y%m%d%H")
+    for corte, (a, b, *fin_tr) in CORTES.items():
+        ini = pd.to_datetime(fin_tr[0] if fin_tr else a, format="%Y%m%d%H")
         mtr = np.asarray(ts < ini - pd.Timedelta(hours=24))
         mva = (t >= a) & (t <= b) & (horas(t) % 3 == 0)
         ref = rmse(climatologia(Y[mtr], t[mtr])[horas(t[mva])], Y[mva])

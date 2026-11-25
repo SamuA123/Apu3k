@@ -42,29 +42,33 @@ def red_sin_imports():
 
 CELDAS = [
     md("""
-# Apu3k · Notebook de la submission final (U-Net `unet_global`)
+# Apu3k · Notebook de la submission final (U-Net `gfs_global`: corrige al GFS interpolado)
 
 De la data oficial de Kaggle al `submission.csv`, de principio a fin y **solo con la data oficial**.
 
 1. Carga `train.npz`, `test.npz` y `static.npz` (en Kaggle desde `/kaggle/input`; en local desde `data/`).
 2. Arma las ventanas GFS `[t-2, t-1, t]`.
-3. Entrena `unet_global` con **todo train** y las semillas 0 a 4, y promedia (RH recortada a 0–100 por semilla).
-4. Escribe `submission.csv` y guarda `models/unet_global_s01234.pt` (config, semillas, pesos y normalización).
+3. Entrena `gfs_global` (la red predice la corrección sobre el GFS de la hora t interpolado a 3 km) con **todo train** y las semillas 0 a 4, y promedia (RH recortada a 0–100 por semilla).
+4. Escribe `submission.csv` y guarda `models/gfs_global_s01234.pt` (config, semillas, pesos y normalización).
    Es el archivo que carga el producto con `red.cargar` / `red.predecir`.
 
 **Opciones** (variables de entorno):
 - `QUICK=1`: solo para comprobar que todo corre (1 semilla, 2 épocas). Los archivos llevan el sufijo `_quick`.
 - `VALIDAR=1`: activa la celda opcional de validación con el corte de junio (desactivada por defecto).
 
-**Reproducibilidad.** Semillas fijas y `cudnn.deterministic=True`, `benchmark=False`. Aun así, GPU y CPU no dan
-el mismo resultado (diferencias del orden de 1e-2 en las predicciones), y algunas operaciones de CUDA
-(p. ej. el gradiente de `grid_sample`) no son deterministas. La submission final se generó en GPU.
+**Reproducibilidad.** Semillas fijas y modo determinista de PyTorch (`torch.use_deterministic_algorithms(True)`,
+`CUBLAS_WORKSPACE_CONFIG=:4096:8`, `cudnn.deterministic=True`). Las interpolaciones de la red son matrices fijas
+(equivalentes a `grid_sample`/`interpolate`), así que en la misma GPU dos corridas dan pesos y `submission.csv`
+idénticos. Entre GPU distintas o frente a CPU puede haber diferencias numéricas pequeñas. La submission final se
+generó con este notebook en una NVIDIA RTX 3060 (CUDA).
 
 El código de las celdas de modelo es **copia textual** de `train/red.py`, `train/unet.py` y `train/validacion.py`
 (regenerar con `python train/hacer_notebook.py`).
 """),
     code("""
-import glob, os, time, types
+import os
+os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')  # antes de iniciar CUDA, para cuBLAS determinista
+import glob, time, types
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -74,11 +78,12 @@ import torch.nn.functional as F
 
 QUICK = os.environ.get('QUICK') == '1'
 VALIDAR = os.environ.get('VALIDAR') == '1'
-NOMBRE, SEMILLAS = 'unet_global', ([0] if QUICK else [0, 1, 2, 3, 4])
+NOMBRE, SEMILLAS = 'gfs_global', ([0] if QUICK else [0, 1, 2, 3, 4])
 EXTRA = dict(epocas=2) if QUICK else {}
 SUF = '_quick' if QUICK else ''
 
 np.random.seed(0); torch.manual_seed(0)
+torch.use_deterministic_algorithms(True)
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -109,7 +114,7 @@ print('train', Xtr.shape, Ytr.shape, ttr[0], '->', ttr[-1], '| test', Xte.shape,
 Se guarda en el espacio `red`, porque `train/unet.py` define otra función `predecir` (la de entrenamiento).
 """),
     None,  # red
-    md("## Entrenamiento (copia de `train/unet.py`: `BASE`, `CONFIGS`, `T`, `entrenar`, `predecir`)"),
+    md("## Entrenamiento (copia de `train/unet.py`: `BASE`, `CONFIGS`, `T`, `base_gfs`, `entrenar`, `predecir`)"),
     None,  # unet
     md("""
 ## Validación opcional: corte de junio
@@ -151,7 +156,10 @@ P = np.mean(P, 0)
 etiqueta = f"{NOMBRE}_s{''.join(map(str, SEMILLAS))}{SUF}"
 ruta_pesos = os.path.join(DIR_MODELS, f'{etiqueta}.pt')
 torch.save({'config': cfg, 'semillas': SEMILLAS, 'pesos': pesos,
-            'norm': {k: torch.tensor(np.asarray(v)) for k, v in st.items()}}, ruta_pesos)
+            'norm': {k: torch.tensor(np.asarray(v)) for k, v in st.items() if k in ('mu', 'sd', 'C', 'asd')},
+            # relieve y coordenadas (permitido por la organización): el producto corre sin descargar la data
+            'static': {k: torch.tensor(np.asarray(np.load(find('static.npz'))[k]))
+                       for k in ('dem', 'wrf_lats', 'wrf_lons', 'gfs_lats', 'gfs_lons')}}, ruta_pesos)
 print('pesos:', ruta_pesos, f'({os.path.getsize(ruta_pesos) / 1e6:.1f} MB)')
 """),
     md("## Submission"),
@@ -186,7 +194,7 @@ print('dif. máx. por variable:', dict(zip(VARS, np.abs(P2 - P).max((0, 1, 2)).r
 
 def main():
     val = trozos("validacion.py", ["horas", "climatologia", "ventanas"])
-    unet = trozos("unet.py", ["BASE", "CONFIGS", "T", "entrenar", "predecir"])
+    unet = trozos("unet.py", ["BASE", "CONFIGS", "T", "_MG", "base_gfs", "entrenar", "predecir"])
     red = red_sin_imports() + "\n\nred = types.SimpleNamespace(Red=Red, cargar=cargar, predecir=predecir, canales_relieve=canales_relieve)\n"
     celdas = list(CELDAS)
     for i, s in zip([i for i, c in enumerate(celdas) if c is None], [val, red, unet]):

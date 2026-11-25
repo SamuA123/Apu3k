@@ -17,10 +17,10 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validacion as V
 from validacion import DATA, VARS, climatologia, dev, horas
-from red import Red
+from red import _matriz_grid, construir
 
 BASE = dict(w=48, unet=True, gfs_pos=8, est=8, k_global=0, drop=0.1, ruido=0.0, loss="mse",
-            epocas=30, lr=2e-3, wd=1e-2, bs=32, dem_feats=True, pesos_var=(1, 1, 1, 1), tau=0)
+            epocas=30, lr=2e-3, wd=1e-2, bs=32, dem_feats=True, pesos_var=(1, 1, 1, 1), tau=0, base="clim")
 CONFIGS = {
     "unet": {},
     "unet_rmse": dict(loss="rmse"),
@@ -41,6 +41,10 @@ CONFIGS = {
     "g_rec45": dict(loss="rmse", k_global=48, tau=45),
     "g_pasado6": dict(loss="rmse", k_global=48, lags=(5, 4, 3, 2, 1, 0)),
     "g_pasado12": dict(loss="rmse", k_global=48, lags=(12, 9, 6, 3, 2, 1, 0)),
+    "gfs_global": dict(loss="rmse", k_global=48, base="gfs"),
+    "gfs_futuro3": dict(loss="rmse", k_global=48, base="gfs", lags=(2, 1, 0, -1, -2, -3)),
+    "gfs_futuro1": dict(loss="rmse", k_global=48, base="gfs", lags=(2, 1, 0, -1)),
+    "atencion": dict(loss="rmse", arq="atencion", d=128, capas=3),
     "g_futuro3": dict(loss="rmse", k_global=48, lags=(2, 1, 0, -1, -2, -3)),  # SOLO local: pendiente de reglas
 }
 
@@ -49,16 +53,32 @@ def T(a):
     return torch.tensor(np.asarray(a), dtype=torch.float32, device=dev)
 
 
+_MG = None
+
+
+def base_gfs(X, lags=(2, 1, 0)):
+    """GFS de la hora t (lag 0) interpolado bilinealmente a la grilla WRF: (n, 70, 35, 4), fila 0 = sur."""
+    global _MG
+    if _MG is None:
+        st = np.load(DATA / "static.npz")
+        LAT, LON = np.meshgrid(st["wrf_lats"], st["wrf_lons"], indexing="ij")
+        g, o = st["gfs_lats"], st["gfs_lons"]
+        _MG = _matriz_grid(np.stack([(LON - o[0]) / (o[-1] - o[0]) * 2 - 1, (LAT - g[0]) / (g[-1] - g[0]) * 2 - 1], -1), 17, 13)
+    Xt = np.asarray(X[:, list(lags).index(0)], np.float32).reshape(len(X), 221, 4)
+    return np.einsum("pq,nqc->npc", _MG, Xt).reshape(len(X), 70, 35, 4)
+
+
 def entrenar(X, Y, t, semilla, **cfg):
     c = {**BASE, **cfg}
     torch.manual_seed(semilla)
     rng = np.random.default_rng(semilla)
     mu, sd = X[:, -1].mean((0, 1, 2)), X[:, -1].std((0, 1, 2))
-    C = climatologia(Y, t)
-    A = Y - C[horas(t)]
+    B = base_gfs(X, c.get("lags", (2, 1, 0))) if c["base"] == "gfs" else 0.0   # base "gfs": corrige al GFS interpolado
+    C = climatologia(Y - B, t)
+    A = Y - B - C[horas(t)]
     asd = A.std((0, 1, 2))
     x, y, h = T((X - mu) / sd), T(A / asd), T(horas(t))
-    net = Red(c, dict(np.load(DATA / "static.npz"))).to(dev)
+    net = construir(c, dict(np.load(DATA / "static.npz"))).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=c["lr"], weight_decay=c["wd"])
     nb = -(-len(x) // c["bs"])
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=c["lr"], total_steps=c["epocas"] * nb)
@@ -83,7 +103,7 @@ def entrenar(X, Y, t, semilla, **cfg):
             opt.step()
             sch.step()
     net.eval()
-    return net, dict(mu=mu, sd=sd, C=C, asd=asd)
+    return net, dict(mu=mu, sd=sd, C=C, asd=asd, base=c["base"], lags=tuple(c.get("lags", (2, 1, 0))))
 
 
 def predecir(net, s, X, t, bs=128):
@@ -91,6 +111,8 @@ def predecir(net, s, X, t, bs=128):
         p = torch.cat([net(T((X[i:i + bs] - s["mu"]) / s["sd"]), T(horas(t[i:i + bs])))
                        for i in range(0, len(X), bs)])
     Y = s["C"][horas(t)] + p.cpu().numpy() * s["asd"]
+    if s.get("base") == "gfs":
+        Y = Y + base_gfs(X, s["lags"])
     Y[..., 0] = np.clip(Y[..., 0], 0, 100)
     return Y
 
