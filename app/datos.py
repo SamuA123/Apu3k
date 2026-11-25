@@ -32,11 +32,16 @@ class GFS:
     error: str = ""
 
 
-def cargar_static(ruta=STATIC):
-    if not Path(ruta).exists():
+def cargar_static(ruta=STATIC, pesos=None):
+    """data/static.npz; si no está, el DEM y las coordenadas guardados dentro de los pesos (si los traen)."""
+    if Path(ruta).exists():
+        with np.load(ruta) as d:
+            return {k: d[k] for k in d.files}
+    import modelo
+    s = modelo.static_de_pesos(pesos)
+    if s is None:
         raise FileNotFoundError(ruta)
-    with np.load(ruta) as d:
-        return {k: d[k] for k in d.files}
+    return s
 
 
 def _guardar(ruta, X, times):

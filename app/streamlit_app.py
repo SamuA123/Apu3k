@@ -26,7 +26,7 @@ HOY, MANANA, PASADA = "Esta noche", "Mañana", "Fecha pasada"
 
 
 @st.cache_resource(show_spinner=False)
-def static_cargado(mtime):
+def static_cargado(mtime, mtime_pesos):
     return datos.cargar_static()
 
 
@@ -296,10 +296,11 @@ st.session_state.setdefault("n_form", 0)
 st.header("¿Protejo esta noche?", anchor=False)
 
 try:
-    static = static_cargado(datos.STATIC.stat().st_mtime)
+    static = static_cargado(datos.STATIC.stat().st_mtime if datos.STATIC.exists() else None,
+                            modelo.RUTA.stat().st_mtime if modelo.RUTA.exists() else None)
 except FileNotFoundError:
-    st.error("Descargue `static.npz` de la pestaña Data de la competencia en Kaggle y póngalo en la carpeta `data/`.",
-             title="Falta data/static.npz")
+    st.error("Descargue `static.npz` de la pestaña Data de la competencia en Kaggle y póngalo en la carpeta `data/` "
+             "(no hace falta si los pesos del modelo incluyen el relieve).", title="Falta data/static.npz")
     st.stop()
 
 CAL, motivo_cal = calibracion_cargada(cb.RUTA.stat().st_mtime if cb.RUTA.exists() else None)

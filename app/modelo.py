@@ -56,6 +56,27 @@ def _cargado(static, ruta=None):
         return _cache[clave]
 
 
+CLAVES_STATIC = ("dem", "wrf_lats", "wrf_lons", "gfs_lats", "gfs_lons")
+
+
+def static_de_pesos(ruta=None):
+    """Datos estáticos (DEM y coordenadas) guardados dentro de los pesos, si el archivo los trae; si no, None.
+    Los organizadores permiten incluir el DEM en los pesos: así el producto no necesita data/static.npz."""
+    ruta = Path(ruta or RUTA)
+    if not ruta.exists():
+        return None
+    import torch
+    try:
+        d = torch.load(ruta, map_location="cpu", weights_only=True)
+    except Exception:
+        return None
+    s = d.get("static") if isinstance(d, dict) else None
+    if not isinstance(s, dict) or not all(k in s for k in CLAVES_STATIC):
+        return None
+    out = {k: np.asarray(s[k].numpy() if hasattr(s[k], "numpy") else s[k]) for k in CLAVES_STATIC}
+    return out if out["dem"].shape == (70, 35) else None
+
+
 def lags(static, ruta=None):
     """Horas de entrada del modelo como desfases (t-L); por defecto (2, 1, 0) = [t-2, t-1, t]."""
     return tuple(_cargado(static, ruta)[3].get("lags", (2, 1, 0)))

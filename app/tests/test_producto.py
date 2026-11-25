@@ -583,3 +583,18 @@ def test_pesos_danados_dan_error_claro(tmp_path):
     f.write_bytes(b"no es un archivo de pesos")
     with pytest.raises(modelo.ModeloNoDisponible, match="dañados o no coinciden"):
         modelo.predecir(np.zeros((1, 3, 17, 13, 4), np.float32), ["2026070100"], STATIC, ruta=f)
+
+
+def test_static_desde_los_pesos(tmp_path):
+    import torch
+    f = tmp_path / "pesos.pt"
+    torch.save({"config": {}, "pesos": [], "norm": {},
+                "static": {k: torch.tensor(np.asarray(STATIC[k], np.float32)) for k in modelo.CLAVES_STATIC}}, f)
+    s = modelo.static_de_pesos(f)
+    assert s is not None and s["dem"].shape == (70, 35) and np.allclose(s["wrf_lats"], STATIC["wrf_lats"], atol=1e-4)
+    st = datos.cargar_static(tmp_path / "no_hay_static.npz", pesos=f)          # sin data/static.npz
+    assert st["dem"].shape == (70, 35)
+    torch.save({"config": {}, "pesos": [], "norm": {}}, tmp_path / "sin.pt")   # pesos sin relieve
+    assert modelo.static_de_pesos(tmp_path / "sin.pt") is None
+    with pytest.raises(FileNotFoundError):
+        datos.cargar_static(tmp_path / "no_hay_static.npz", pesos=tmp_path / "sin.pt")
