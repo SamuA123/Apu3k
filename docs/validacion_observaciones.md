@@ -4,7 +4,7 @@ Solo para el producto y el reporte: estas observaciones no se usan para entrenar
 
 **Fuentes.** SENAMHI, *Reporte meteorológico DZ4* (boletines diarios publicados en gob.pe; Tmin de 07:00 a 07:00 hora local; datos preliminares, sin control de calidad propio; en muchos boletines de 2024 la tabla es una imagen y esos días faltan). NOAA ISD, estación 84542099999 (SPHZ, Anta, 2750 m): solo la mínima del parte SYNOP de 12 UTC (KA1, 12 h), porque el aeropuerto no reporta de noche. Meses: jul–ago 2024, jun–ago 2025 y jun–ago 2026 (SPHZ sin datos en 2026).
 
-**Comparación.** U-Net `unet_global_s012` en la celda WRF de 3 km más cercana, con GFS histórico de Open-Meteo; GFS = interpolación bilineal de la grilla de entrada. Corrección por altura (análisis aparte): −6.5 °C/km por la diferencia entre la estación y la altura de la celda (U-Net) o la altura que Open-Meteo asignó al punto GFS.
+**Comparación.** U-Net `unet_global_s01234` en la celda WRF de 3 km más cercana, con GFS histórico de Open-Meteo; GFS = interpolación bilineal de la grilla de entrada. Corrección por altura (análisis aparte): −6.5 °C/km por la diferencia entre la estación y la altura de la celda (U-Net) o la altura que Open-Meteo asignó al punto GFS.
 
 Métricas en °C (sesgo = predicción − observación). Helada: Tmin ≤ 0 °C y ≤ 3 °C; acierto/falsa/perdida = aciertos, falsas alarmas y eventos no detectados.
 

@@ -106,28 +106,38 @@ def predecir_b(B, obs, cand, s):
 
 
 def elegir(n, obs, col, estaciones):
-    """Candidato con menor MAE nocturno interno: LOSO (parcela sin estación) + LOYO (año nuevo), sumados."""
-    mejor, mae_min = None, np.inf
+    """Elección interna en dos pasos (todo dentro de `estaciones`, sin la estación o el año evaluados):
+    1) covariables, L y H: menor MAE con LOSO interno (cómo se interpola hacia celdas sin estación);
+    2) w0 (cuánto se confía en la estación propia frente a la regresión): menor MAE con LOYO interno.
+    La app solo calibra cerca de estaciones, donde manda el paso 2; con un solo criterio sumado, LOSO
+    imponía una contracción que corregía solo en parte las estaciones de sesgo extremo."""
     sub = n[n.estacion.isin(estaciones)]
     anios = sorted(sub.anio.unique())
-    for cand in CANDIDATOS:
+
+    def mae_loso(cand):
         err = []
         for s in estaciones:
-            B = sesgos(sub[sub.estacion != s], col)
-            b = predecir_b(B, obs, cand, s)
             q = sub[sub.estacion == s]
-            err.append(np.abs(q[col] - b - q.obs).values)
-        m = np.concatenate(err).mean()
+            err.append(np.abs(q[col] - predecir_b(sesgos(sub[sub.estacion != s], col), obs, cand, s) - q.obs).values)
+        return np.concatenate(err).mean()
+
+    def mae_loyo(cand):
         err = []
-        for y in anios if len(anios) > 1 else []:
+        for y in anios:
             B = sesgos(sub[sub.anio != y], col)
             for s in sub[sub.anio == y].estacion.unique():
                 q = sub[(sub.anio == y) & (sub.estacion == s)]
                 err.append(np.abs(q[col] - predecir_b(B, obs, cand, s) - q.obs).values)
-        m += np.concatenate(err).mean() if err else 0
-        if m < mae_min:
-            mejor, mae_min = cand, m
-    return mejor
+        return np.concatenate(err).mean() if err else np.inf
+
+    loso = {c: mae_loso(c) for c in CANDIDATOS}
+    grupos = {}
+    for c in CANDIDATOS:
+        grupos.setdefault(c[:3], []).append(c)
+    g = min(grupos, key=lambda k: min(loso[c] for c in grupos[k]))
+    if len(grupos[g]) == 1 or len(anios) < 2:
+        return min(grupos[g], key=loso.get)
+    return min(grupos[g], key=mae_loyo)
 
 
 def dist_min(obs, s, otras):
@@ -381,6 +391,9 @@ def main(ext, modelo):
                      "el PDF. Control de plausibilidad para todas las filas: fuera la Tmin que se aleja más de 10 °C de la "
                      "mediana de su estación (descarta 1: el boletín del 24/07/2024 repite en Pariacoto la Tmin de Aija).\n\n"
                      + a_md(pd.DataFrame(filas_)) + "\n")
+
+    # filas de la validación cruzada (datos derivados de observaciones: solo en externo/, nunca en el repo)
+    res["modelo"]["R"].to_csv(ext / f"cv_{modelo}.csv", index=False)
 
     # ---- exportar (solo U-Net) ----
     R = res["modelo"]["R"]
