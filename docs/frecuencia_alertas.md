@@ -56,4 +56,10 @@ La decisión corresponde al equipo, con la revisión agronómica y la comparaci�
 
 ## Cómo reproducirlo
 
-El cálculo se hizo con un script temporal: una descarga por rangos (unas 1 500 llamadas) y luego el modelo y las reglas de `app/nucleo.py`. Si el equipo lo quiere en el repositorio, se puede agregar como `docs/frecuencia_alertas.py`. Las cifras cambian si cambian los pesos o los umbrales.
+Desde la raíz, con `data/static.npz` y los pesos en `models/`:
+
+```powershell
+.venv\Scripts\python docs/frecuencia_alertas.py
+```
+
+La primera ejecución baja el GFS archivado en una sola consulta por rangos (unas 1 500 llamadas del plan gratis de Open-Meteo) y la guarda en `app/cache/`, que git ignora. Luego aplica el modelo y las reglas de `app/nucleo.py`, imprime estas tablas y regenera la figura (unos 40 s en CPU con la caché). Las cifras cambian si cambian los pesos o los umbrales.
