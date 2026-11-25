@@ -39,6 +39,7 @@ No corrige la temperatura por la altura de la parcela: avisa la diferencia. No m
 - `nucleo.py`: horas, celdas y decisión. `datos.py`: GFS, caché, respaldo y parcelas.
 - `config.toml`: noche, umbrales, textos y plantillas del mensaje de WhatsApp. La sección `[mensaje.qu]` está vacía a propósito: la app ofrece quechua solo cuando un hablante de Áncash completa todos sus campos.
 - `parcelas_ejemplo.json`: ejemplos, no lugares reales.
+- `casos_demo.json` y `demo_offline/gfs_casos_demo.json`: noches de demostración y su GFS de Open-Meteo (CC BY 4.0) guardado, para mostrar la app sin internet. Se regenera con `python docs/generar_demo_offline.py`.
 - `parcelas.json` y `cache/`: se crean al usarlo y git los ignora.
 
 Datos: GFS de NOAA mediante [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).

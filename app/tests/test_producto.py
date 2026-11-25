@@ -612,3 +612,33 @@ def test_bordes_zona_calibrada():
     assert len(seg) == 6 and (11.5, 0.5, 11.5, 1.5) not in seg
     assert nu.bordes_zona(np.zeros((3, 3), bool), lats, lons) == []
     assert len(nu.bordes_zona(np.ones((3, 3), bool), lats, lons)) == 12   # solo el perímetro de la grilla
+
+
+# --- Demo sin internet (P7)
+def test_demo_sin_red_usa_gfs_guardado(tmp_path, monkeypatch):
+    import gfs_forecast
+
+    def sin_red(*a, **k):
+        raise ConnectionError("sin red")
+
+    monkeypatch.setattr(datos, "CACHE", tmp_path)                    # sin caché
+    monkeypatch.setattr(datos, "get_gfs_forecast", sin_red)          # red cortada
+    monkeypatch.setattr(gfs_forecast.requests, "get", sin_red)
+    casos, _ = datos.casos_demo()
+    for f in casos:
+        g = datos.gfs_noche_pasada(f, CFG | {"datos": CFG["datos"] | {"pausa_tras_fallo_s": 0}})
+        assert g.origen == "sin_red" and "sin red" in g.error and g.X.shape[1:] == (17, 13, 4)
+        assert set(nu.horas_noche(f, 18, 8)) <= set(g.times)          # toda la noche
+        assert nu.utc_de(g.times[0]) <= nu.utc_de(nu.horas_noche(f, 18, 8)[0]) - timedelta(hours=2)   # ventana t-2
+    with pytest.raises(ConnectionError):                              # una noche que no es caso: error claro
+        datos.gfs_noche_pasada(date(2025, 6, 1), CFG | {"datos": CFG["datos"] | {"pausa_tras_fallo_s": 0}})
+
+
+def test_archivo_demo_sin_red_pequeno_y_atribuido():
+    d = _json.loads(datos.OFFLINE.read_text(encoding="utf-8"))
+    assert datos.OFFLINE.stat().st_size < 1_000_000
+    assert "Open-Meteo" in d["fuente"] and "CC BY 4.0" in d["fuente"] and "No es data de Kaggle" in d["fuente"]
+    casos, _ = datos.casos_demo()
+    assert sorted(d["noches"]) == sorted(c.isoformat() for c in casos)   # al día con los casos de demostración
+    for n in d["noches"].values():
+        assert set(n) == {"descargado", "times", "X"}                    # solo GFS de entrada, nada de WRF

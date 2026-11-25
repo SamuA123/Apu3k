@@ -190,6 +190,8 @@ def notas_estado(cfg, modo, gfs, calibrado):
         notas.append("Umbrales pendientes de revisión agronómica.")
     if modo == PASADA:
         notas.append("Noche pasada, solo de demostración.")
+        if gfs.origen == "sin_red":
+            notas.append("Sin conexión: datos guardados del caso.")
     elif gfs.origen == "respaldo":
         notas.append("Con datos de respaldo: el pronóstico no es el más reciente.")
     return notas
@@ -348,7 +350,8 @@ try:
     with st.spinner("Buscando el pronóstico GFS…"):
         gfs = datos.gfs_noche_pasada(fecha, cfg) if modo == PASADA else datos.gfs_actual(cfg)
 except Exception as e:
-    st.error("No se pudo descargar el pronóstico y no hay respaldo guardado. Revise su conexión e intente otra vez.",
+    st.error("No se pudo descargar el pronóstico y no hay respaldo guardado. Revise su conexión e intente otra vez. "
+             "Sin internet funcionan los casos de demostración de «Fecha pasada».",
              title="Sin pronóstico", icon=":material/cloud_off:")
     st.caption(f"Detalle: {type(e).__name__}")
     st.stop()
@@ -377,6 +380,10 @@ st.markdown(f"**Noche del {nu.texto_dia(fecha)}** · {ini}:00 a {fin:02d}:00, ho
 if CAL is None:
     st.warning("Sin calibrar con estaciones: la mínima puede estar varios grados desviada.",
                icon=":material/thermostat:")
+if gfs.origen == "sin_red":
+    st.warning(f"Sin conexión con Open-Meteo: se usan los datos guardados de esta noche de demostración (GFS de "
+               f"Open-Meteo, CC BY 4.0, descargados el {gfs.descargado.astimezone(nu.LIMA):%d/%m/%Y}).",
+               icon=":material/cloud_off:")
 if caso:
     st.markdown(":blue-badge[:material/history: Caso de demostración] :gray[noche pasada, parcelas de ejemplo "
                 "(no son lugares reales)]")
