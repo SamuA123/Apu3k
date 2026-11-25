@@ -90,6 +90,27 @@ def serie_celda(Y, fila, col):
 
 
 # --- Decisión --------------------------------------------------------------
+def calibrar_serie(s, sesgo):
+    """Desplaza la T horaria en -sesgo. Conserva la humedad del aire (punto de rocío) y recalcula la RH;
+    si el rocío queda sobre la nueva T, el aire está saturado (RH 100 %, rocío = T)."""
+    a, b = 17.625, 243.04
+    t = s["t"] - sesgo
+    td = np.minimum(s["rocio"], t)
+    rh = np.clip(100 * np.exp(a * td / (b + td) - a * t / (b + t)), 0, 100)
+    return dict(s, t=t, rocio=td, rh=rh)
+
+
+def niveles_prob(s, sigma, um, pc):
+    """0 sin alerta, 1 vigilar, 2 proteger, por probabilidad de helada en cada hora (Normal(T, sigma)).
+    Como la probabilidad crece al bajar T, el nivel de la noche es el de su hora más fría."""
+    from calibracion import prob_bajo
+    p0 = prob_bajo(um["t_proteger_c"], s["t"], sigma)
+    pu = prob_bajo(um["t_vigilar_c"], s["t"], sigma)
+    n = np.where((p0 >= pc["vigilar_p_helada"]) | (pu >= pc["vigilar_p_umbral"]), 1, 0)
+    n[p0 >= pc["proteger_p_helada"]] = 2
+    return n
+
+
 def niveles(s, um):
     """0 sin alerta, 1 vigilar, 2 proteger. El aire calmado y seco sube de vigilar a proteger."""
     frio = s["t"] <= um["t_vigilar_c"]
@@ -114,6 +135,7 @@ class Resultado:
     avisos: list = field(default_factory=list)
     porque: list = field(default_factory=list)
     periodos: list = field(default_factory=list)    # [(inicio, fin, sigue)] en hora de Lima
+    cal: dict | None = None                         # calibración aplicada (sesgo, sigma, p0, pu, rango, estación)
 
     @property
     def tmin(self):
@@ -137,8 +159,9 @@ def periodos_riesgo(claves, marca):
     return out
 
 
-def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None):
-    """Evalúa una parcela en las horas `esperadas` (UTC). `desde` omite las horas ya pasadas."""
+def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None, cal=None):
+    """Evalúa una parcela en las horas `esperadas` (UTC). `desde` omite las horas ya pasadas.
+    Con `cal` (Calibracion) corrige la T del modelo con estaciones y decide por probabilidad."""
     um = cfg["umbrales"]
     c = celda(parcela["lat"], parcela["lon"], static["wrf_lats"], static["wrf_lons"])
     if c is None:
@@ -157,7 +180,22 @@ def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None):
     if not r.claves:
         return r
     r.serie = serie_celda(Y[[pos[k] for k in r.claves]], *c)
-    r.n = niveles(r.serie, um)
+    if cal is None:
+        r.n = niveles(r.serie, um)
+    else:
+        from calibracion import estacion_cercana, prob_bajo, z_central
+        pc = cfg["probabilidad"]
+        sesgo, sigma = float(cal.sesgo[c]), float(cal.sigma[c])
+        r.serie = calibrar_serie(r.serie, sesgo)
+        r.n = niveles_prob(r.serie, sigma, um, pc)
+        tmin, z = float(r.serie["t"].min()), z_central(pc["intervalo"])
+        nombre, dist = estacion_cercana(cal, parcela["lat"], parcela["lon"])
+        r.cal = dict(sesgo=sesgo, sigma=sigma, bajo=tmin - z * sigma, alto=tmin + z * sigma,
+                     p0=float(prob_bajo(um["t_proteger_c"], tmin, sigma)),
+                     pu=float(prob_bajo(um["t_vigilar_c"], tmin, sigma)),
+                     estacion=nombre, km=dist, lejos=dist > pc["lejos_estacion_km"])
+        if r.cal["lejos"]:
+            r.avisos.append(f"Lejos de estaciones: la más cercana ({nombre}) está a {dist:.0f} km. Menor confianza.")
     r.i_min = int(r.serie["t"].argmin())
     # Con horas faltantes solo se afirma el riesgo que sí se ve; nunca se descarta la helada.
     nivel = int(r.n.max())
@@ -169,6 +207,8 @@ def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None):
 
 
 def _explicar(r, um):
+    if r.cal:
+        return _explicar_cal(r, um)
     s, i = r.serie, r.i_min
     t, td, w = s["t"][i], s["rocio"][i], s["viento"][i]
     r.porque.append(f"Mínima de {t:.1f} °C a las {a_lima(r.claves[i]):%H}:00, en la celda de 3 km.")
@@ -185,6 +225,32 @@ def _explicar(r, um):
             r.porque.append(f"Viento de {w:.1f} m/s desde el {rumbo(s['u'][i], s['v'][i])}: el aire se mezcla más.")
     if (r.n == 2).any() and not (s["t"] <= um["t_proteger_c"]).any():
         r.porque.append("No llega al umbral de helada, pero sube a Proteger porque el aire está frío, calmado y seco.")
+
+
+def texto_prob(p) -> str:
+    """Probabilidad redondeada a decenas, sin 0 % ni 100 %: es una estimación, no una certeza."""
+    return "menos de 10 %" if p < 0.1 else "más de 90 %" if p > 0.9 else f"alrededor de {round(p * 10) * 10} %"
+
+
+def _explicar_cal(r, um):
+    s, i, k = r.serie, r.i_min, r.cal
+    t, td, w = s["t"][i], s["rocio"][i], s["viento"][i]
+    direccion = "más cálido" if k["sesgo"] > 0 else "más frío"
+    r.porque.append(f"Mínima esperada {texto_t(t)} °C a las {a_lima(r.claves[i]):%H}:00 (probable entre "
+                    f"{texto_t(k['bajo'])} y {texto_t(k['alto'])} °C). Es la salida del modelo de 3 km corregida con "
+                    f"estaciones: aquí el modelo suele salir {abs(k['sesgo']):.1f} °C {direccion}.")
+    r.porque.append(f"Probabilidad estimada de helada (0 °C o menos): {texto_prob(k['p0'])}.")
+    if t - td <= um["brecha_escarcha_c"]:
+        r.porque.append(f"Punto de rocío de {texto_t(td)} °C, cerca de la temperatura: si hiela, probable helada "
+                        "blanca (con escarcha).")
+    else:
+        r.porque.append(f"Punto de rocío de {texto_t(td)} °C, {t - td:.1f} °C bajo la temperatura: aire seco. Si hiela, "
+                        "probable helada negra (sin escarcha visible), que también daña.")
+    if w < um["viento_calma_ms"]:
+        r.porque.append(f"Viento calmado ({w:.1f} m/s): sin viento que mezcle el aire, el frío se acumula cerca del suelo.")
+    else:
+        r.porque.append(f"Viento de {w:.1f} m/s desde el {rumbo(s['u'][i], s['v'][i])}: el aire se mezcla más.")
+    r.porque.append(f"Estación de referencia más cercana: {k['estacion']}, a {k['km']:.0f} km.")
 
 
 def texto_periodo(r) -> str:
@@ -247,16 +313,23 @@ def texto_t(t) -> str:
 
 
 def linea(r, plantillas) -> str:
-    campos = dict(nombre=r.parcela["nombre"], horario=horario(r) if r.periodos else "",
-                  tmin=texto_t(r.tmin))
+    if r.tmin is None:
+        minima = ""
+    elif r.cal:
+        minima = plantillas["minima_cal"].format(tmin=texto_t(r.tmin), bajo=texto_t(r.cal["bajo"]),
+                                                 alto=texto_t(r.cal["alto"]))
+    else:
+        minima = plantillas["minima"].format(tmin=texto_t(r.tmin))
+    campos = dict(nombre=r.parcela["nombre"], horario=horario(r) if r.periodos else "", minima=minima)
     return plantillas[r.nivel].format(**campos)
 
 
-def mensaje(resultados, fecha, plantillas, descarga, notas=()) -> str:
+def mensaje(resultados, fecha, plantillas, descarga, notas=(), calibrado=False) -> str:
     """Texto para reenviar: encabezado, una línea por parcela, notas de estado y fuente."""
     out = [plantillas["encabezado"].format(fecha=texto_dia(fecha))]
     out += [linea(r, plantillas) for r in resultados]
-    out += ["", *notas, plantillas["pie"].format(descarga=descarga)]
+    pie = plantillas["pie_cal" if calibrado else "pie"].format(descarga=descarga)
+    out += ["", *notas, pie]
     return "\n".join(out)
 
 

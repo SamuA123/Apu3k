@@ -371,3 +371,98 @@ def test_punta_a_punta_gfs_actual(tmp_path, monkeypatch):
     fecha = nu.noche_actual(datetime.now(UTC), CFG["noche"]["fin"]) + timedelta(days=1)
     r = nu.evaluar(parcela(), Y, t, st, nu.horas_noche(fecha, 18, 8), CFG)
     assert r.nivel != nu.FUERA and r.faltan == 0 and r.tmin is not None
+
+
+# --- Calibración con estaciones (JSON SINTÉTICO de pruebas)
+import json as _json
+import calibracion as cb
+
+SINT = Path(__file__).resolve().parent / "calibracion_sintetica.json"
+
+
+def cal_sint():
+    c, motivo = cb.cargar(SINT)
+    assert c is not None, motivo
+    return c
+
+
+def test_carga_calibracion_sintetica():
+    c = cal_sint()
+    assert c.sesgo.shape == (70, 35) and c.sesgo[0, 0] == 2.0 and c.sesgo[69, 0] == -1.0   # fila 0 = sur
+    assert "SINTÉTICO" in c.fuente[0]
+
+
+def test_sin_archivo_funciona_sin_calibrar(tmp_path):
+    c, motivo = cb.cargar(tmp_path / "no_existe.json")
+    assert c is None and "no hay archivo" in motivo
+    r = nu.evaluar(parcela(), Y_fija(15, t=2), noche(), STATIC, noche(), CFG, cal=None)
+    assert r.cal is None and r.tmin == pytest.approx(2)
+
+
+@pytest.mark.parametrize("cambio, texto", [
+    (lambda d: d.update(version="2.0"), "versión"),
+    (lambda d: d.update(sesgo_c=d["sesgo_c"][:69]), "sesgo_c"),
+    (lambda d: d.update(sigma_c=[[0.0] * 35] * 70), "sigma_c"),
+    (lambda d: d.update(grilla="GFS 17x13"), "grilla"),
+    (lambda d: d.pop("estaciones"), "faltan"),
+])
+def test_calibracion_invalida_se_rechaza(tmp_path, cambio, texto):
+    d = _json.loads(SINT.read_text(encoding="utf-8"))
+    cambio(d)
+    (tmp_path / "c.json").write_text(_json.dumps(d), encoding="utf-8")
+    c, motivo = cb.cargar(tmp_path / "c.json")
+    assert c is None and texto in motivo
+
+
+def test_aplica_sesgo_a_toda_la_noche_y_conserva_humedad():
+    h, Y = noche(), Y_fija(15, t=4, rh=60)
+    Y[5, ..., 1] = 273.15 + 1                                          # hora más fría: 1 °C
+    r = nu.evaluar(parcela(), Y, h, STATIC, h, CFG, cal=cal_sint())    # celda sur: sesgo +2.0
+    assert r.tmin == pytest.approx(-1.0) and r.serie["t"][0] == pytest.approx(2.0)
+    s0 = nu.serie_celda(Y[:1], 10, 5)
+    assert r.serie["rocio"][0] == pytest.approx(min(s0["rocio"][0], 2.0))   # mismo rocío si no satura
+    assert r.serie["rh"].max() <= 100 and (r.serie["rocio"] <= r.serie["t"] + 1e-9).all()
+    norte = nu.evaluar(parcela(lat=WLAT[60], lon=WLON[30]), Y, h, STATIC, h, CFG, cal=cal_sint())
+    assert norte.tmin == pytest.approx(2.0)                            # sesgo -1.0: sube
+
+
+def test_probabilidades_monotonas_y_acotadas():
+    t = np.linspace(-10, 10, 201)
+    p0, p3 = cb.prob_bajo(0, t, 1.5), cb.prob_bajo(3, t, 1.5)
+    assert ((0 <= p0) & (p0 <= 1)).all() and (np.diff(p0) <= 0).all()
+    assert (p3 >= p0).all()
+    assert cb.prob_bajo(0, 0, 1.5) == pytest.approx(0.5)
+    assert cb.z_central(0.8) == pytest.approx(1.2816, abs=1e-3)
+
+
+def test_nivel_por_probabilidad_y_rango():
+    cal = cal_sint()
+    ev = lambda t: nu.evaluar(parcela(), Y_fija(15, t=t), noche(), STATIC, noche(), CFG, cal=cal)
+    assert ev(10).nivel == nu.SIN_ALERTA                    # Tcal 8 °C
+    assert ev(4).nivel == nu.VIGILAR                        # Tcal 2 °C: P(<=3) alta, P(<=0) baja
+    r = ev(1)                                               # Tcal -1 °C
+    assert r.nivel == nu.PROTEGER and r.cal["p0"] > 0.5
+    assert r.cal["bajo"] < r.tmin < r.cal["alto"]
+    assert r.cal["alto"] - r.tmin == pytest.approx(1.2816 * 1.5, abs=1e-2)
+
+
+def test_estacion_cercana_y_lejana():
+    cal = cal_sint()
+    r = nu.evaluar(parcela(), Y_fija(15, t=10), noche(), STATIC, noche(), CFG, cal=cal)
+    assert r.cal["estacion"] == "SINTÉTICA Sur" and r.cal["km"] < 1 and not r.cal["lejos"]
+    lejos = nu.evaluar(parcela(lat=WLAT[35], lon=WLON[0]), Y_fija(15, t=10), noche(), STATIC, noche(), CFG, cal=cal)
+    assert lejos.cal["lejos"] and any("Lejos de estaciones" in a for a in lejos.avisos)
+
+
+def test_mensaje_calibrado_dice_probable_sin_porcentajes():
+    r = nu.evaluar(parcela(nombre="Alta"), Y_fija(15, t=1), noche(), STATIC, noche(), CFG, cal=cal_sint())
+    m = nu.mensaje([r], date(2026, 7, 1), CFG["mensaje"]["es"], "mié 01/07 15:00", calibrado=True)
+    assert "Mínima esperada -1.0 °C, probable entre -2.9 y 0.9 °C." in m and "calibrado con estaciones" in m
+    assert "%" not in m
+
+
+def test_explicacion_distingue_helada_blanca_y_negra():
+    cal = cal_sint()
+    seca = nu.evaluar(parcela(), Y_fija(15, t=1, rh=30), noche(), STATIC, noche(), CFG, cal=cal)
+    humeda = nu.evaluar(parcela(), Y_fija(15, t=1, rh=98), noche(), STATIC, noche(), CFG, cal=cal)
+    assert any("helada negra" in x for x in seca.porque) and any("helada blanca" in x for x in humeda.porque)

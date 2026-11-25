@@ -36,16 +36,23 @@ Parte de la decisión y no del mapa: ordena las parcelas por urgencia, dice hast
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 
-GFS de Open-Meteo (grilla 17 × 13) → ventanas t-2…t → modelo → mapas de 70 × 35 celdas de 3 km → celda de cada parcela → nivel por hora. La temperatura fija el nivel; la humedad da el punto de rocío; U y V dan la calma y el rumbo del viento. Frío, calmado y seco a la vez sube de Vigilar a Proteger. Alrededor hay caché y respaldo del GFS. `app/modelo.py` carga los mismos pesos y la misma arquitectura (`train/red.py`) que generan la submission, en CPU.
+GFS de Open-Meteo (grilla 17 × 13) → ventanas t-2…t → modelo → mapas de 70 × 35 celdas de 3 km → corrección de la hora 00 UTC → celda de cada parcela → **calibración con estaciones** → nivel por hora. `app/modelo.py` carga los mismos pesos y la misma arquitectura (`train/red.py`) que generan la submission, en CPU.
+
+- **Calibración (posproceso del producto).** Sin calibrar, en 13 estaciones el modelo detectó 0 de 126 heladas de 0 °C o menos (docs/validacion_observaciones.md). La app resta a la temperatura del modelo un sesgo por zona (`sesgo_c`), estimado con estaciones (SENAMHI, boletines del Reporte meteorológico DZ4; NOAA ISD, estación SPHZ de Anta), y desplaza igual toda la noche. Con ese sesgo por estación, la validación cruzada por año dio MAE de [PENDIENTE: cifra del JSON final] °C y detectó [PENDIENTE] % de las heladas. Calibra solo la temperatura; no cambia el modelo ni la submission de Kaggle.
+- **Probabilidad.** Con la dispersión del error en cada zona (`sigma_c`), la app estima la probabilidad de que la mínima baje de 0 °C y de 3 °C, muestra "mínima esperada X °C (probable entre a y b °C)" y decide Proteger o Vigilar con niveles de `app/config.toml` [PENDIENTE: revisión agronómica]. El mensaje de WhatsApp lleva el rango y la palabra "probable", sin porcentajes.
+- **Humedad y viento** salen del modelo de 3 km: conservando su punto de rocío, distinguen si sería helada blanca (con escarcha) o negra (aire seco), y si el aire está calmado.
+- Muestra la estación de referencia más cercana y su distancia, y avisa "lejos de estaciones" sobre un límite configurable.
+- Si falta el archivo de calibración, la app sigue con reglas fijas y avisa que puede estar varios grados desviada.
+- Alrededor hay caché y respaldo del GFS, mensaje para WhatsApp, vista de 3 noches y casos de demostración.
 
 ## 6. Limitaciones y próximos pasos
 
-- Umbrales y consejos **pendientes de revisión agronómica**.
-- Da temperatura del aire a 2 m, promedio de 3 km, no la del cultivo. No corrige por la altura de la parcela.
-- El modelo se entrena con febrero–junio de 2024 y aprende a imitar el WRF, no mediciones. Su error fuera de esos meses no está medido.
-- No usa nubosidad ni humedad del suelo.
-- El modelo reproduce el WRF del proyecto AIRE-ANDINO, sin calibrar contra estaciones: en la puna podría subestimar el frío. Comparación con estaciones de SENAMHI: [PENDIENTE].
+- Niveles de probabilidad y consejos **pendientes de revisión agronómica**.
+- La calibración usa pocas estaciones (13) y pocos inviernos, con boletines preliminares sin control de calidad propio; en muchos boletines de 2024 la tabla es una imagen y esos días faltan. La estación mide un punto y el modelo una celda de 3 km: el sesgo mezcla el error del modelo con la diferencia de altura entre estación y celda. Lejos de las estaciones, la corrección es una extrapolación.
+- La probabilidad supone un error normal con la dispersión medida; no está validada como probabilidad (falta un diagrama de fiabilidad).
+- Da temperatura del aire a 2 m, no la del cultivo. Cerca del suelo puede hacer más frío.
+- El modelo se entrena con febrero–junio de 2024 y aprende a imitar el WRF, no mediciones; sin calibrar, sale más cálido en la puna.
 - El WRF de entrenamiento salta a las 00 UTC (19:00 en Lima), probablemente por el reinicio diario de sus corridas: la temperatura de cada celda cambia de -4,4 a +4,7 °C (p5/p95) y el viento medio cae a menos de la mitad. El modelo lo reproduce y en Kaggle se mantiene; el producto reemplaza esa hora por el promedio de 23 y 01 UTC antes de decidir (configurable en `app/config.toml`).
+- No usa nubosidad ni humedad del suelo.
 - Las parcelas se guardan en un archivo local compartido: no está listo para varios usuarios.
-- Zonas, variables y horas menos confiables: [PENDIENTE: errores del modelo final].
-- Próximos pasos: revisión agronómica, prueba con promotores, probabilidades calibradas y quechua de Áncash revisado por hablantes.
+- Próximos pasos: revisión agronómica, prueba con promotores, diagrama de fiabilidad de la probabilidad, más estaciones y quechua de Áncash revisado por hablantes.

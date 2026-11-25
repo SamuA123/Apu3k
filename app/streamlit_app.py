@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+import calibracion as cb
 import datos
 import modelo
 import nucleo as nu
@@ -26,8 +27,13 @@ HOY, MANANA, PASADA = "Esta noche", "Mañana", "Fecha pasada"
 
 
 @st.cache_resource(show_spinner=False)
-def static_cargado(_mtime):
+def static_cargado(mtime):
     return datos.cargar_static()
+
+
+@st.cache_resource(show_spinner=False)
+def calibracion_cargada(mtime):
+    return cb.cargar()
 
 
 @st.cache_data(show_spinner="Calculando mapas de 3 km…", max_entries=6)
@@ -52,7 +58,7 @@ def grafico_parcela(r, um):
     return (lineas + regla).properties(height=220)
 
 
-def contraste(resultados, gruesos):
+def contraste(resultados, gruesos, calibrado):
     filas, cambian = [], 0
     for r in resultados:
         g = gruesos[r.parcela["id"]]
@@ -60,15 +66,19 @@ def contraste(resultados, gruesos):
             continue
         cambia = g.nivel != r.nivel
         cambian += cambia
+        col = "3 km calibrado" if calibrado else "3 km"
         filas.append({"Parcela": r.parcela["nombre"], "GFS": f"{g.tmin:.1f} °C · {TITULOS[g.nivel]}",
-                      "3 km": f"{r.tmin:.1f} °C · {TITULOS[r.nivel]}", "¿Cambia?": "Sí" if cambia else "No"})
+                      col: f"{r.tmin:.1f} °C · {TITULOS[r.nivel]}", "¿Cambia?": "Sí" if cambia else "No"})
     if not filas:
         return
     with st.expander(f"GFS grueso y modelo de 3 km: cambia en {cambian} de {len(filas)}",
                      icon=":material/compare_arrows:"):
         st.table(pd.DataFrame(filas).set_index("Parcela"), alt="Mínima y decisión con GFS y con el modelo de 3 km")
         st.caption("Referencia: GFS de Open-Meteo en bilineal, sin corrección nuestra por altura (Open-Meteo ya ajusta "
-                   "cada punto a su altura). Que difieran no demuestra cuál acierta.")
+                   "cada punto a su altura) y sin calibrar. Que difieran no demuestra cuál acierta.")
+        if calibrado:
+            st.caption("Lo calibrado con estaciones es la salida del modelo de 3 km (su temperatura). La humedad y el "
+                       "viento siguen saliendo del modelo y sirven para distinguir helada blanca o negra.")
 
 
 def tarjeta(r, cfg):
@@ -92,27 +102,34 @@ def tarjeta(r, cfg):
             return
         i = r.i_min
         with st.container(horizontal=True):
-            st.metric("Mínima", f"{r.tmin:.1f} °C", width="content")
+            st.metric("Mínima esperada" if r.cal else "Mínima", f"{r.tmin:.1f} °C", width="content")
             st.metric("Humedad", f"{r.serie['rh'][i]:.0f} %", width="content")
             st.metric("Punto de rocío", f"{r.serie['rocio'][i]:.1f} °C", width="content")
             st.metric("Viento", f"{r.serie['viento'][i]:.1f} m/s", width="content")
+        if r.cal:
+            st.markdown(f"Probable entre **{nu.texto_t(r.cal['bajo'])} y {nu.texto_t(r.cal['alto'])} °C**. "
+                        f"Probabilidad de helada: {nu.texto_prob(r.cal['p0'])}.")
         st.caption(f"Valores a la hora más fría ({nu.texto_hora(nu.a_lima(r.claves[i]))}). "
-                   f"Viento desde el {nu.rumbo(r.serie['u'][i], r.serie['v'][i])}.")
+                   f"Viento desde el {nu.rumbo(r.serie['u'][i], r.serie['v'][i])}."
+                   + (f" Estación de referencia: {r.cal['estacion']}, a {r.cal['km']:.0f} km." if r.cal else ""))
         with st.expander("Por qué y hora por hora", icon=":material/query_stats:"):
             for p in r.porque:
                 st.markdown(f"- {p}")
             st.altair_chart(grafico_parcela(r, cfg["umbrales"]),
                             alt=f"Temperatura y punto de rocío por hora en {r.parcela['nombre']}")
-            st.caption(f"Celda de 3 km a {r.altura_celda:.0f} m. Línea punteada: umbral de Proteger.")
+            st.caption(f"Celda de 3 km a {r.altura_celda:.0f} m. Línea punteada: 0 °C."
+                       + (" Temperatura calibrada con estaciones." if r.cal else ""))
 
 
-def mapa_minima(Y, times, claves, static, parcelas):
+def mapa_minima(Y, times, claves, static, parcelas, cal=None):
     pos = {k: i for i, k in enumerate(times)}
     idx = [pos[k] for k in claves if k in pos]
     if not idx:
         st.info("No hay horas de esta noche en los datos descargados.")
         return
     tmin = Y[idx][..., 1].min(0) - 273.15
+    if cal is not None:
+        tmin = tmin - cal.sesgo
     LA, LO = np.meshgrid(static["wrf_lats"], static["wrf_lons"], indexing="ij")
     dla, dlo = (np.diff(static[k]).mean() / 2 for k in ("wrf_lats", "wrf_lons"))
     df = pd.DataFrame({"lat": (LA - dla).ravel(), "lat2": (LA + dla).ravel(), "lon": (LO - dlo).ravel(),
@@ -134,12 +151,13 @@ def mapa_minima(Y, times, claves, static, parcelas):
     resumen = (f"Mínima de la noche por celda de 3 km: de {nu.texto_t(tmin.min())} a {nu.texto_t(tmin.max())} °C; "
                f"{bajo0} de {tmin.size} celdas a 0 °C o menos")
     st.altair_chart(capas.properties(height=640), alt=resumen)
-    st.caption(f"{resumen}. Rojo: más cálido; azul: más frío. Los puntos negros son sus parcelas; "
+    st.caption(f"{resumen}{' (calibrada con estaciones)' if cal is not None else ''}. "
+               "Rojo: más cálido; azul: más frío. Los puntos negros son sus parcelas; "
                "toque una celda para ver su valor.")
 
 
-def notas_estado(cfg, modo, gfs):
-    notas = []
+def notas_estado(cfg, modo, gfs, calibrado):
+    notas = [] if calibrado else ["Sin calibrar con estaciones: la mínima puede estar varios grados desviada."]
     if cfg["revision_agronomica"] == "PENDIENTE":
         notas.append("Umbrales pendientes de revisión agronómica.")
     if modo == PASADA:
@@ -149,7 +167,7 @@ def notas_estado(cfg, modo, gfs):
     return notas
 
 
-def compartir(resultados, fecha, cfg, descarga, notas):
+def compartir(resultados, fecha, cfg, descarga, notas, calibrado):
     with st.expander("Compartir por WhatsApp", icon=":material/share:"):
         langs = nu.idiomas(cfg)
         idioma = "es"
@@ -159,11 +177,12 @@ def compartir(resultados, fecha, cfg, descarga, notas):
         nombres = ["Todas las parcelas"] + [r.parcela["nombre"] for r in resultados]
         para = st.selectbox("Mensaje para", range(len(nombres)), format_func=lambda i: nombres[i], key="para")
         elegidas = resultados if para == 0 else [resultados[para - 1]]
-        st.code(nu.mensaje(elegidas, fecha, cfg["mensaje"][idioma], descarga, notas), language=None, wrap_lines=True)
+        st.code(nu.mensaje(elegidas, fecha, cfg["mensaje"][idioma], descarga, notas, calibrado), language=None,
+                wrap_lines=True)
         st.caption("Toque el ícono de copiar del recuadro y péguelo en WhatsApp.")
 
 
-def tres_noches(Y, times, static, cfg, primera, ahora, parcelas):
+def tres_noches(Y, times, static, cfg, primera, ahora, parcelas, cal=None):
     fechas = nu.noches(primera, cfg["mensaje"]["noches_adelante"])
     st.caption("La confianza del pronóstico baja con el plazo: la última noche es la menos segura. "
                "Revise de nuevo cada tarde.")
@@ -173,7 +192,7 @@ def tres_noches(Y, times, static, cfg, primera, ahora, parcelas):
         fila = {"Parcela": p["nombre"]}
         for k, f in enumerate(fechas):
             r = nu.evaluar(p, Y, times, static, nu.horas_noche(f, cfg["noche"]["inicio"], cfg["noche"]["fin"]),
-                           cfg, desde if k == 0 else None)
+                           cfg, desde if k == 0 else None, cal)
             t = "" if r.tmin is None or r.nivel in (nu.SIN_DATOS, nu.FUERA) else f" · {nu.texto_t(r.tmin)} °C"
             fila[nu.texto_dia(f)] = TITULOS[r.nivel] + t
         filas.append(fila)
@@ -259,6 +278,7 @@ except FileNotFoundError:
              title="Falta data/static.npz")
     st.stop()
 
+CAL, motivo_cal = calibracion_cargada(cb.RUTA.stat().st_mtime if cb.RUTA.exists() else None)
 ahora = datetime.now(timezone.utc)
 ini, fin = cfg["noche"]["inicio"], cfg["noche"]["fin"]
 noche_hoy = nu.noche_actual(ahora, fin)
@@ -313,7 +333,7 @@ if cfg["modelo"]["corregir_00utc"]:
     Y, sin_corregir = nu.corregir_00utc(Y, times)
     sin_corregir = [k for k in sin_corregir if k in claves]
 desde = ahora.replace(minute=0, second=0, microsecond=0) if modo == HOY else None
-resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde) for p in parcelas),
+resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde, CAL) for p in parcelas),
                     key=lambda r: (nu.ORDEN[r.nivel], 99 if r.tmin is None else r.tmin))
 
 bajado = gfs.descargado.astimezone(nu.LIMA)
@@ -321,6 +341,9 @@ descarga = ("archivo de una noche pasada" if modo == PASADA
             else f"descargado {nu.texto_dia(bajado)} {bajado:%H:%M}")
 st.markdown(f"**Noche del {nu.texto_dia(fecha)}** · {ini}:00 a {fin:02d}:00, hora de Lima  \n"
             f":gray[GFS de Open-Meteo, {descarga}]")
+if CAL is None:
+    st.warning("Sin calibrar con estaciones: la mínima puede estar varios grados desviada.",
+               icon=":material/thermostat:")
 if caso:
     st.info("Noche pasada con parcelas de ejemplo, no lugares reales. Sirve para mostrar la app.",
             title="Caso de demostración", icon=":material/history:")
@@ -355,7 +378,7 @@ with tab_dec:
                        icon=":material/location_off:")
         else:
             st.success("Ninguna parcela evaluada cruza los umbrales.", title="Sin alerta", icon=":material/check_circle:")
-        compartir(resultados, fecha, cfg, descarga, notas_estado(cfg, modo, gfs))
+        compartir(resultados, fecha, cfg, descarga, notas_estado(cfg, modo, gfs, CAL is not None), CAL is not None)
         for k in sin_corregir:
             st.caption(f":material/warning: La hora {nu.a_lima(k):%H}:00 queda sin corregir (falta una hora vecina): "
                        "puede mostrar un salto que no es real.")
@@ -367,7 +390,7 @@ with tab_dec:
             tarjeta(r, cfg)
         G = nu.gfs_grueso(gfs.X, static)
         contraste(resultados, {p["id"]: nu.evaluar(p, G, gfs.times, static, claves, cfg, desde)
-                               for p in parcelas})
+                               for p in parcelas}, CAL is not None)
 
 with tab_3n:
     if tab_3n.open:
@@ -376,7 +399,7 @@ with tab_3n:
         elif not parcelas:
             st.info("Agregue su primera parcela en la pestaña Parcelas.")
         else:
-            tres_noches(Y, times, static, cfg, noche_hoy, ahora, parcelas)
+            tres_noches(Y, times, static, cfg, noche_hoy, ahora, parcelas, CAL)
 
 with tab_par:
     if tab_par.open:
@@ -384,24 +407,48 @@ with tab_par:
 
 with tab_map:
     if tab_map.open:
-        mapa_minima(Y, times, claves, static, parcelas)
+        mapa_minima(Y, times, claves, static, parcelas, CAL)
 
 with tab_inf:
     um = cfg["umbrales"]
     st.warning("Los umbrales y consejos son valores de partida, sin validar para ningún cultivo.",
                title="Pendiente de revisión agronómica", icon=":material/pending:")
-    st.markdown(f"""
+    if CAL is None:
+        st.markdown(f"""
+**Sin calibración, la decisión usa reglas fijas:**
 - **Proteger:** {um['t_proteger_c']:.0f} °C o menos; o {um['t_vigilar_c']:.0f} °C o menos con aire calmado
   (menos de {um['viento_calma_ms']:.0f} m/s) y seco (punto de rocío de {um['rocio_seco_c']:.0f} °C o menos).
 - **Vigilar:** {um['t_vigilar_c']:.0f} °C o menos.
-- Es temperatura a 2 m promedio de una celda de 3 km, no la del cultivo. Cerca del suelo puede hacer más frío.
-- No se muestran probabilidades porque todavía no están calibradas.
-- El modelo reproduce el WRF del proyecto de investigación, sin calibrar contra estaciones. En la puna podría
-  subestimar el frío: falta compararlo con estaciones de SENAMHI.
-- En el invierno de 2026, entre 3900 y 4100 m, estos umbrales dieron aviso muchas noches, casi siempre por aire
-  frío, calmado y seco y no por bajar de 0 °C. El equipo revisará la regla con agrónomos.
+- No se muestran probabilidades: sin calibración no son confiables.
+- En el invierno de 2026, entre 3900 y 4100 m, estas reglas dieron aviso muchas noches, casi siempre por aire
+  frío, calmado y seco y no por bajar de 0 °C.
+""")
+    st.markdown("""
+- Es temperatura a 2 m, de una celda de 3 km, no la del cultivo. Cerca del suelo puede hacer más frío.
+- El modelo de 3 km reproduce el WRF del proyecto de investigación. Comparado con estaciones de SENAMHI, sin
+  calibrar sale más cálido en la puna y no detecta las heladas; por eso se calibra con estaciones.
 - Sus parcelas se guardan solo en esta computadora (`app/parcelas.json`); la app no las envía a ningún servicio.
   A Open-Meteo solo se le pide el pronóstico de la zona, no la ubicación de sus parcelas.
+""")
+    st.subheader("Calibración con estaciones", anchor=False)
+    if CAL is None:
+        st.warning(f"Sin calibrar con estaciones ({motivo_cal}). La mínima del modelo puede estar varios grados "
+                   "desviada: en la validación, sin calibrar, no detectó ninguna de las heladas observadas.",
+                   icon=":material/thermostat:")
+    else:
+        pc = cfg["probabilidad"]
+        st.markdown(f"""
+- La **temperatura** del modelo de 3 km se corrige con el sesgo medido en {len(CAL.estaciones)} estaciones
+  ({CAL.periodo}). La humedad y el viento siguen saliendo del modelo.
+- La **probabilidad de helada** supone un error normal con la dispersión medida en cada zona. El rango
+  "probable" contiene el {pc['intervalo']:.0%} central. Proteger desde {pc['proteger_p_helada']:.0%} de
+  probabilidad de 0 °C o menos; Vigilar desde {pc['vigilar_p_helada']:.0%}, o con {pc['vigilar_p_umbral']:.0%}
+  de bajar de {um['t_vigilar_c']:.0f} °C. **Niveles pendientes de revisión agronómica.**
+- A más de {pc['lejos_estacion_km']:.0f} km de una estación se avisa menor confianza.
+- Fuentes: {'; '.join(CAL.fuente)}. Método: {CAL.metodo}.
+- Límites: pocas estaciones y pocos inviernos; boletines preliminares sin control de calidad propio; la
+  estación mide un punto y el modelo una celda de 3 km. La calibración es solo del producto: no cambia el
+  modelo ni la submission de Kaggle.
 """)
     if cfg["modelo"]["corregir_00utc"]:
         st.markdown("- La hora de las 19:00 (00 UTC) se reemplaza por el promedio de las 18:00 y las 20:00: el WRF "

@@ -27,18 +27,31 @@ cache_horas = 3.0             # se reutiliza la descarga hasta esta antigüedad
 espera_api_s = 60.0           # después de esto se usa el respaldo, si existe
 pausa_tras_fallo_s = 600.0    # no se vuelve a llamar a la API hasta que pase este tiempo
 
+# Decisión con calibración por estaciones (si existe app/calibracion/calibracion_tmin.json).
+# PENDIENTE DE REVISIÓN AGRONÓMICA: son valores de partida, no recomendaciones validadas.
+[probabilidad]
+proteger_p_helada = 0.3       # Proteger si P(Tmin <= t_proteger_c) llega a este valor
+vigilar_p_helada = 0.1        # Vigilar si P(Tmin <= t_proteger_c) llega a este valor...
+vigilar_p_umbral = 0.5        # ...o si P(Tmin <= t_vigilar_c) llega a este
+intervalo = 0.8               # el rango "probable" contiene el 80 % central de la distribución
+lejos_estacion_km = 20.0      # más lejos de la estación más cercana: aviso de menor confianza
+
 [mensaje]
 noches_adelante = 3           # noches de la vista "Próximas noches"
 
-# Plantillas del mensaje para WhatsApp. Campos: {fecha} {nombre} {horario} {tmin} {descarga}.
+# Plantillas del mensaje para WhatsApp. Campos: {fecha} {nombre} {horario} {minima} {descarga};
+# en minima: {tmin}; en minima_cal: {tmin} {bajo} {alto}. Sin porcentajes: el rango ya expresa la duda.
 [mensaje.es]
 encabezado = "Helada, noche del {fecha} (hora de Lima):"
-proteger = "- {nombre}: PROTEGER, {horario}. Mínima cerca de {tmin} °C."
-vigilar = "- {nombre}: VIGILAR, {horario}. Mínima cerca de {tmin} °C."
-sin_alerta = "- {nombre}: sin alerta. Mínima cerca de {tmin} °C."
+proteger = "- {nombre}: PROTEGER, {horario}. {minima}"
+vigilar = "- {nombre}: VIGILAR, {horario}. {minima}"
+sin_alerta = "- {nombre}: sin alerta. {minima}"
 sin_datos = "- {nombre}: faltan datos, no se puede descartar la helada."
 fuera = "- {nombre}: fuera de la zona que cubre el modelo."
+minima = "Mínima cerca de {tmin} °C."
+minima_cal = "Mínima esperada {tmin} °C, probable entre {bajo} y {alto} °C."
 pie = "Pronóstico GFS de Open-Meteo ({descarga}) con modelo de 3 km. Es un pronóstico, puede fallar."
+pie_cal = "Pronóstico GFS de Open-Meteo ({descarga}) con modelo de 3 km calibrado con estaciones. Es un pronóstico, puede fallar."
 
 # Versión en quechua: la completa el equipo con un hablante de Áncash. Mientras falte algún
 # campo, la app no ofrece este idioma. No usar traducción automática.
@@ -49,7 +62,10 @@ vigilar = ""
 sin_alerta = ""
 sin_datos = ""
 fuera = ""
+minima = ""
+minima_cal = ""
 pie = ""
+pie_cal = ""
 
 [textos]
 proteger = "Tenga lista la protección que usa en su zona antes de la hora de inicio."
