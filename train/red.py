@@ -100,12 +100,67 @@ class Red(nn.Module):
         return y.permute(0, 2, 3, 1)
 
 
+class RedAtencion(nn.Module):
+    """Variante con atención: cada celda GFS es un token; cada píxel de 3 km (con su relieve y posición)
+    consulta a toda la grilla por atención cruzada; luego un refinado convolucional local."""
+
+    def __init__(self, c, static):
+        super().__init__()
+        self.c, d = c, c.get("d", 128)
+        nx = 4 * len(c.get("lags", (2, 1, 0)))
+        g, o = np.asarray(static["gfs_lats"]), np.asarray(static["gfs_lons"])
+        wl, wo = np.asarray(static["wrf_lats"]), np.asarray(static["wrf_lons"])
+        lat0, dlat, lon0, dlon = g.mean(), np.ptp(g), o.mean(), np.ptp(o)
+
+        def fourier(la, lo, k=4):
+            a = np.stack([(la - lat0) / dlat, (lo - lon0) / dlon], -1)
+            f = [a] + [fn(np.pi * 2 ** i * a) for i in range(k) for fn in (np.sin, np.cos)]
+            return np.concatenate(f, -1)
+
+        GL, GO = np.meshgrid(g, o, indexing="ij")
+        WL, WO = np.meshgrid(wl, wo, indexing="ij")
+        self.register_buffer("pos_g", _t(fourier(GL, GO).reshape(221, -1)))
+        rel = canales_relieve(np.asarray(static["dem"], np.float32), c["dem_feats"])
+        q = np.concatenate([fourier(WL, WO), np.moveaxis(rel, 0, -1)], -1).reshape(2450, -1)
+        self.register_buffer("q_est", _t(q))
+        self.rel_canales = len(rel)
+        self.emb_g = nn.Linear(nx + 2 + self.pos_g.shape[1], d)
+        capa = nn.TransformerEncoderLayer(d, 4, 2 * d, c["drop"], batch_first=True, norm_first=True, activation="gelu")
+        self.enc = nn.TransformerEncoder(capa, c.get("capas", 3), enable_nested_tensor=False)
+        self.emb_q = nn.Linear(q.shape[1] + 2, d)
+        self.pix = nn.Parameter(torch.zeros(1, 2450, d))
+        self.cross = nn.ModuleList([nn.MultiheadAttention(d, 4, dropout=c["drop"], batch_first=True) for _ in range(2)])
+        self.ln = nn.ModuleList([nn.LayerNorm(d) for _ in range(4)])
+        self.mlp = nn.ModuleList([nn.Sequential(nn.Linear(d, 2 * d), nn.GELU(), nn.Linear(2 * d, d)) for _ in range(2)])
+        self.refina = nn.Sequential(Bloque(d, 64, 0.0), Bloque(64, 64, 0.0))
+        self.out = nn.Conv2d(64, 4, 1)
+
+    def forward(self, x, h):
+        B = len(x)
+        x = x.permute(0, 2, 3, 1, 4).reshape(B, 221, -1)
+        ang = 2 * np.pi * h / 24
+        hh = torch.stack([torch.sin(ang), torch.cos(ang)], 1)
+        tok = torch.cat([x, hh[:, None].expand(B, 221, 2), self.pos_g.expand(B, -1, -1)], -1)
+        mem = self.enc(self.emb_g(tok))
+        q = self.emb_q(torch.cat([self.q_est.expand(B, -1, -1), hh[:, None].expand(B, 2450, 2)], -1)) + self.pix
+        for i in range(2):
+            a = self.ln[2 * i](q)
+            q = q + self.cross[i](a, mem, mem, need_weights=False)[0]
+            q = q + self.mlp[i](self.ln[2 * i + 1](q))
+        f = q.transpose(1, 2).reshape(B, -1, 70, 35)
+        return self.out(self.refina(f)).permute(0, 2, 3, 1)
+
+
+def construir(c, static):
+    return RedAtencion(c, static) if c.get("arq") == "atencion" else Red(c, static)
+
+
 def cargar(ruta, static, device="cpu"):
     """Carga el archivo de generar_submission.py: devuelve (lista de redes en eval, norm en numpy, config)."""
     d = torch.load(ruta, map_location="cpu", weights_only=True)
     redes = []
     for sd in d["pesos"]:
-        r = Red(d["config"], static)
+        r = construir(d["config"], static)
         r.load_state_dict(sd, strict=True)
         redes.append(r.to(device).eval())
     return redes, {k: v.numpy() for k, v in d["norm"].items()}, d["config"]

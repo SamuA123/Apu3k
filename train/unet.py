@@ -17,7 +17,7 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validacion as V
 from validacion import DATA, VARS, climatologia, dev, horas
-from red import Red
+from red import construir
 
 BASE = dict(w=48, unet=True, gfs_pos=8, est=8, k_global=0, drop=0.1, ruido=0.0, loss="mse",
             epocas=30, lr=2e-3, wd=1e-2, bs=32, dem_feats=True, pesos_var=(1, 1, 1, 1), tau=0)
@@ -41,6 +41,7 @@ CONFIGS = {
     "g_rec45": dict(loss="rmse", k_global=48, tau=45),
     "g_pasado6": dict(loss="rmse", k_global=48, lags=(5, 4, 3, 2, 1, 0)),
     "g_pasado12": dict(loss="rmse", k_global=48, lags=(12, 9, 6, 3, 2, 1, 0)),
+    "atencion": dict(loss="rmse", arq="atencion", d=128, capas=3),
     "g_futuro3": dict(loss="rmse", k_global=48, lags=(2, 1, 0, -1, -2, -3)),  # SOLO local: pendiente de reglas
 }
 
@@ -58,7 +59,7 @@ def entrenar(X, Y, t, semilla, **cfg):
     A = Y - C[horas(t)]
     asd = A.std((0, 1, 2))
     x, y, h = T((X - mu) / sd), T(A / asd), T(horas(t))
-    net = Red(c, dict(np.load(DATA / "static.npz"))).to(dev)
+    net = construir(c, dict(np.load(DATA / "static.npz"))).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=c["lr"], weight_decay=c["wd"])
     nb = -(-len(x) // c["bs"])
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=c["lr"], total_steps=c["epocas"] * nb)
