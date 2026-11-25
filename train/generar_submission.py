@@ -59,7 +59,9 @@ if __name__ == "__main__":
     sub.to_csv(salida, index=False)
     (RAIZ / "models").mkdir(exist_ok=True)
     torch.save({"config": cfg, "semillas": a.semillas, "pesos": pesos,
-                "norm": {k: torch.tensor(np.asarray(v)) for k, v in st.items() if k in ("mu", "sd", "C", "asd")}},
+                "norm": {k: torch.tensor(np.asarray(v)) for k, v in st.items() if k in ("mu", "sd", "C", "asd")},
+                "static": {k: torch.tensor(np.asarray(np.load(DATA / "static.npz")[k]))
+                           for k in ("dem", "wrf_lats", "wrf_lons", "gfs_lats", "gfs_lons")}},
                RAIZ / "models" / f"{etiqueta}.pt")
     print("CSV:", salida, sub.shape)
     print("medias", sub[VARS].mean().round(3).to_dict())

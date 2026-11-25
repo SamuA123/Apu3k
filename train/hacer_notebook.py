@@ -156,7 +156,10 @@ P = np.mean(P, 0)
 etiqueta = f"{NOMBRE}_s{''.join(map(str, SEMILLAS))}{SUF}"
 ruta_pesos = os.path.join(DIR_MODELS, f'{etiqueta}.pt')
 torch.save({'config': cfg, 'semillas': SEMILLAS, 'pesos': pesos,
-            'norm': {k: torch.tensor(np.asarray(v)) for k, v in st.items() if k in ('mu', 'sd', 'C', 'asd')}}, ruta_pesos)
+            'norm': {k: torch.tensor(np.asarray(v)) for k, v in st.items() if k in ('mu', 'sd', 'C', 'asd')},
+            # relieve y coordenadas (permitido por la organización): el producto corre sin descargar la data
+            'static': {k: torch.tensor(np.asarray(np.load(find('static.npz'))[k]))
+                       for k in ('dem', 'wrf_lats', 'wrf_lons', 'gfs_lats', 'gfs_lons')}}, ruta_pesos)
 print('pesos:', ruta_pesos, f'({os.path.getsize(ruta_pesos) / 1e6:.1f} MB)')
 """),
     md("## Submission"),
