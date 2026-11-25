@@ -449,9 +449,26 @@ def test_nivel_por_probabilidad_y_rango():
 def test_estacion_cercana_y_lejana():
     cal = cal_sint()
     r = nu.evaluar(parcela(), Y_fija(15, t=10), noche(), STATIC, noche(), CFG, cal=cal)
-    assert r.cal["estacion"] == "SINTÉTICA Sur" and r.cal["km"] < 1 and not r.cal["lejos"]
-    lejos = nu.evaluar(parcela(lat=WLAT[35], lon=WLON[0]), Y_fija(15, t=10), noche(), STATIC, noche(), CFG, cal=cal)
-    assert lejos.cal["lejos"] and any("Lejos de estaciones" in a for a in lejos.avisos)
+    assert r.cal["estacion"] == "SINTÉTICA Sur" and r.cal["km"] < 1 and r.cal["confiable"]
+    assert any("Probabilidad estimada" in x for x in r.porque)
+    lejos = nu.evaluar(parcela(lat=WLAT[35], lon=WLON[0]), Y_fija(15, t=1), noche(), STATIC, noche(), CFG, cal=cal)
+    assert not lejos.cal["confiable"] and any("Lejos de estaciones" in a for a in lejos.avisos)
+    assert not any("Probabilidad estimada" in x for x in lejos.porque)
+    m = nu.linea(lejos, CFG["mensaje"]["es"])
+    assert "poco confiable" in m and "probable" not in m and "%" not in m
+
+
+def test_prob_ajuste_no_implementado_oculta_probabilidad(tmp_path):
+    d = _json.loads(SINT.read_text(encoding="utf-8"))
+    d["prob_ajuste"] = {"tipo": "isotonica", "x": [0, 1], "y": [0, 1]}
+    (tmp_path / "c.json").write_text(_json.dumps(d), encoding="utf-8")
+    c, _ = cb.cargar(tmp_path / "c.json")
+    assert c is not None and not c.prob_valida
+    r = nu.evaluar(parcela(), Y_fija(15, t=1), noche(), STATIC, noche(), CFG, cal=c)
+    assert r.tmin == pytest.approx(-1.0) and not r.cal["confiable"]       # calibra la T, no muestra P
+    d["prob_ajuste"] = {"tipo": "ninguno"}
+    (tmp_path / "c.json").write_text(_json.dumps(d), encoding="utf-8")
+    assert cb.cargar(tmp_path / "c.json")[0].prob_valida
 
 
 def test_mensaje_calibrado_dice_probable_sin_porcentajes():

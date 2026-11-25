@@ -106,9 +106,12 @@ def tarjeta(r, cfg):
             st.metric("Humedad", f"{r.serie['rh'][i]:.0f} %", width="content")
             st.metric("Punto de rocío", f"{r.serie['rocio'][i]:.1f} °C", width="content")
             st.metric("Viento", f"{r.serie['viento'][i]:.1f} m/s", width="content")
-        if r.cal:
+        if r.cal and r.cal["confiable"]:
             st.markdown(f"Probable entre **{nu.texto_t(r.cal['bajo'])} y {nu.texto_t(r.cal['alto'])} °C**. "
                         f"Probabilidad de helada: {nu.texto_prob(r.cal['p0'])}.")
+        elif r.cal:
+            st.markdown(f"Entre **{nu.texto_t(r.cal['bajo'])} y {nu.texto_t(r.cal['alto'])} °C**, poco confiable: "
+                        "lejos de estaciones.")
         st.caption(f"Valores a la hora más fría ({nu.texto_hora(nu.a_lima(r.claves[i]))}). "
                    f"Viento desde el {nu.rumbo(r.serie['u'][i], r.serie['v'][i])}."
                    + (f" Estación de referencia: {r.cal['estacion']}, a {r.cal['km']:.0f} km." if r.cal else ""))
@@ -444,7 +447,9 @@ with tab_inf:
   "probable" contiene el {pc['intervalo']:.0%} central. Proteger desde {pc['proteger_p_helada']:.0%} de
   probabilidad de 0 °C o menos; Vigilar desde {pc['vigilar_p_helada']:.0%}, o con {pc['vigilar_p_umbral']:.0%}
   de bajar de {um['t_vigilar_c']:.0f} °C. **Niveles pendientes de revisión agronómica.**
-- A más de {pc['lejos_estacion_km']:.0f} km de una estación se avisa menor confianza.
+- **Cerca de una estación** (hasta {pc['max_km_confiable']:.0f} km) la corrección está comprobada con otros
+  años. **Más lejos no**: al dejar fuera cada estación, la corrección no mejoró la mínima y la probabilidad salió
+  peor que la climatología. Ahí la app muestra la mínima y un rango amplio como orientación, sin probabilidad.
 - Fuentes: {'; '.join(CAL.fuente)}. Método: {CAL.metodo}.
 - Límites: pocas estaciones y pocos inviernos; boletines preliminares sin control de calidad propio; la
   estación mide un punto y el modelo una celda de 3 km. La calibración es solo del producto: no cambia el

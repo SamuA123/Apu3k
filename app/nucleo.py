@@ -190,12 +190,16 @@ def evaluar(parcela, Y, times, static, esperadas, cfg, desde=None, cal=None):
         r.n = niveles_prob(r.serie, sigma, um, pc)
         tmin, z = float(r.serie["t"].min()), z_central(pc["intervalo"])
         nombre, dist = estacion_cercana(cal, parcela["lat"], parcela["lon"])
+        # La validación (dejando una estación fuera) muestra que el sesgo no se transfiere lejos de las
+        # estaciones: ahí la probabilidad no es confiable y no se muestra.
+        confiable = dist <= pc["max_km_confiable"] and cal.prob_valida
         r.cal = dict(sesgo=sesgo, sigma=sigma, bajo=tmin - z * sigma, alto=tmin + z * sigma,
                      p0=float(prob_bajo(um["t_proteger_c"], tmin, sigma)),
                      pu=float(prob_bajo(um["t_vigilar_c"], tmin, sigma)),
-                     estacion=nombre, km=dist, lejos=dist > pc["lejos_estacion_km"])
-        if r.cal["lejos"]:
-            r.avisos.append(f"Lejos de estaciones: la más cercana ({nombre}) está a {dist:.0f} km. Menor confianza.")
+                     estacion=nombre, km=dist, confiable=confiable)
+        if dist > pc["max_km_confiable"]:
+            r.avisos.append(f"Lejos de estaciones: la más cercana ({nombre}) está a {dist:.0f} km y la corrección no "
+                            "está comprobada aquí. Tome la mínima y su rango como orientación.")
     r.i_min = int(r.serie["t"].argmin())
     # Con horas faltantes solo se afirma el riesgo que sí se ve; nunca se descarta la helada.
     nivel = int(r.n.max())
@@ -239,7 +243,10 @@ def _explicar_cal(r, um):
     r.porque.append(f"Mínima esperada {texto_t(t)} °C a las {a_lima(r.claves[i]):%H}:00 (probable entre "
                     f"{texto_t(k['bajo'])} y {texto_t(k['alto'])} °C). Es la salida del modelo de 3 km corregida con "
                     f"estaciones: aquí el modelo suele salir {abs(k['sesgo']):.1f} °C {direccion}.")
-    r.porque.append(f"Probabilidad estimada de helada (0 °C o menos): {texto_prob(k['p0'])}.")
+    if k["confiable"]:
+        r.porque.append(f"Probabilidad estimada de helada (0 °C o menos): {texto_prob(k['p0'])}.")
+    else:
+        r.porque.append("No se muestra la probabilidad: lejos de las estaciones, la validación no la respalda.")
     if t - td <= um["brecha_escarcha_c"]:
         r.porque.append(f"Punto de rocío de {texto_t(td)} °C, cerca de la temperatura: si hiela, probable helada "
                         "blanca (con escarcha).")
@@ -316,7 +323,7 @@ def linea(r, plantillas) -> str:
     if r.tmin is None:
         minima = ""
     elif r.cal:
-        minima = plantillas["minima_cal"].format(tmin=texto_t(r.tmin), bajo=texto_t(r.cal["bajo"]),
+        minima = plantillas["minima_cal" if r.cal["confiable"] else "minima_lejos"].format(tmin=texto_t(r.tmin), bajo=texto_t(r.cal["bajo"]),
                                                  alto=texto_t(r.cal["alto"]))
     else:
         minima = plantillas["minima"].format(tmin=texto_t(r.tmin))

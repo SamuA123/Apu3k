@@ -4,7 +4,9 @@ Lee app/calibracion/calibracion_tmin.json (lo genera el equipo de validación). 
     version, creado, modelo, fuente [citas], periodo, ventana_tmin, grilla ("WRF 70x35, fila 0 = sur"),
     sesgo_c, sigma_c, dist_estacion_km: listas 70x35 (fila 0 = sur),
     estaciones [{nombre, lat, lon, alt_m, n_noches, sesgo_c}], metodo, metricas_cv {...}
+    prob_ajuste (opcional): {"tipo": "ninguno"} si la normal con sigma_c ya es la mejor opción validada.
 Aplicación: Tcal = Tmin_modelo - sesgo_c; P(Tmin <= u) = Phi((u - Tcal) / sigma_c).
+Otro tipo de prob_ajuste no está implementado: la app calibra la T pero no muestra probabilidades.
 Si el archivo falta o no es válido, la app sigue sin calibrar y lo avisa.
 """
 from __future__ import annotations
@@ -38,6 +40,12 @@ class Calibracion:
     estaciones: list
     metodo: str
     metricas: dict
+    ajuste: str = "ninguno"  # prob_ajuste.tipo
+
+    @property
+    def prob_valida(self) -> bool:
+        """La normal con sigma_c es lo que la validación eligió; otro ajuste no está implementado."""
+        return self.ajuste == "ninguno"
 
 
 class CalibracionInvalida(ValueError):
@@ -71,9 +79,13 @@ def validar(d: dict) -> Calibracion:
     for e in est:
         if not {"nombre", "lat", "lon"} <= set(e) or not all(np.isfinite([e["lat"], e["lon"]])):
             raise CalibracionInvalida("estación sin nombre o coordenadas válidas")
+    aj = d.get("prob_ajuste", {"tipo": "ninguno"})
+    if not isinstance(aj, dict) or "tipo" not in aj:
+        raise CalibracionInvalida("prob_ajuste debe tener 'tipo'")
     return Calibracion(str(d["version"]), str(d["creado"]), str(d["modelo"]), list(d["fuente"]), str(d["periodo"]),
                        str(d["ventana_tmin"]), _rejilla(d, "sesgo_c"), _rejilla(d, "sigma_c", 0.0),
-                       _rejilla(d, "dist_estacion_km", -1e-9), est, str(d["metodo"]), dict(d["metricas_cv"]))
+                       _rejilla(d, "dist_estacion_km", -1e-9), est, str(d["metodo"]), dict(d["metricas_cv"]),
+                       str(aj["tipo"]))
 
 
 def cargar(ruta=None):
