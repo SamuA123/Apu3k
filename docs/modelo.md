@@ -44,11 +44,14 @@ Ruido entre semillas: 0.001–0.006 de skill. Por eso solo se considera mejora r
 
 ## 3. Experimentos (todos, incluidos los que no funcionaron)
 
-Skill por corte. Salvo indicación, 1 semilla. Referencia del starter (1 semilla): mayo 0.301 · junio 0.334.
+Skill por corte. Salvo indicación, 1 semilla. Referencia del starter (promedio de 3 semillas, `train/validacion.py`):
+abril 0.132 · mayo 0.301 · junio 0.334.
 
 ### Arquitectura y entrenamiento (referencia `unet_global`: mayo 0.329 · junio 0.359)
 | Variante | Mayo | Junio | Resultado |
 |---|---|---|---|
+| `unet` (U-Net sin rama global, pérdida MSE)¹ | 0.313 | 0.349 | primera versión |
+| `unet_rmse` (U-Net sin rama global, pérdida RMSE)¹ | 0.307 | 0.348 | igual |
 | `unet_global` (U-Net + rama global, pérdida RMSE) | 0.329 | 0.359 | elegido como base |
 | plano (sin U-Net) | 0.321 | 0.333 | peor |
 | sin relieve | 0.299 | 0.347 | peor: el relieve ayuda |
@@ -57,6 +60,8 @@ Skill por corte. Salvo indicación, 1 semilla. Referencia del starter (1 semilla
 | más angosta (w = 24) | 0.318 | 0.338 | peor |
 | 15 épocas | 0.313 | 0.342 | peor |
 | 60 épocas | 0.290 | 0.352 | peor (sobreajuste en mayo) |
+
+¹ Registro de la sesión, sin archivo: la primera corrida se imprimió en la terminal y no quedó en `salidas/`.
 
 ### Capacidad, pérdida y datos (referencia `unet_global`: mayo 0.330 · junio 0.359)
 | Variante | Abril | Mayo | Junio | Resultado |
