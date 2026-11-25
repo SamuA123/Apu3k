@@ -31,7 +31,7 @@ def static_cargado(_mtime):
 
 
 @st.cache_data(show_spinner="Calculando mapas de 3 km…", max_entries=6)
-def mapas(clave, modelo_nombre, _gfs, _static):
+def mapas(clave, modelo_version, _gfs, _static):
     """Las 4 salidas del modelo para todas las horas descargadas."""
     Xw, times = make_windows(_gfs.X, _gfs.times)
     return modelo.predecir(Xw, times, _static), np.asarray(times).astype(str)
@@ -64,14 +64,11 @@ def contraste(resultados, gruesos):
                       "3 km": f"{r.tmin:.1f} °C · {TITULOS[r.nivel]}", "¿Cambia?": "Sí" if cambia else "No"})
     if not filas:
         return
-    marca = " (PROVISIONAL)" if modelo.PROVISIONAL else ""
-    with st.expander(f"GFS grueso y modelo de 3 km{marca}: cambia en {cambian} de {len(filas)}",
+    with st.expander(f"GFS grueso y modelo de 3 km: cambia en {cambian} de {len(filas)}",
                      icon=":material/compare_arrows:"):
         st.table(pd.DataFrame(filas).set_index("Parcela"), alt="Mínima y decisión con GFS y con el modelo de 3 km")
         st.caption("Referencia: GFS de Open-Meteo en bilineal, sin corrección nuestra por altura (Open-Meteo ya ajusta "
                    "cada punto a su altura). Que difieran no demuestra cuál acierta.")
-        if modelo.PROVISIONAL:
-            st.caption("El lado de 3 km es el relleno de ejemplo, no el modelo entrenado.")
 
 
 def tarjeta(r, cfg):
@@ -204,9 +201,6 @@ st.session_state.setdefault("editando", None)
 st.session_state.setdefault("n_form", 0)
 
 st.header("¿Protejo esta noche?", anchor=False)
-if modelo.PROVISIONAL:
-    st.error("Aún no es el modelo entrenado. No decida con estos datos.", title="Modelo PROVISIONAL",
-             icon=":material/construction:")
 
 try:
     static = static_cargado(datos.STATIC.stat().st_mtime)
@@ -239,7 +233,13 @@ except Exception as e:
     st.caption(f"Detalle: {type(e).__name__}")
     st.stop()
 
-Y, times = mapas((str(fecha) if modo == PASADA else "actual", gfs.descargado.isoformat()), modelo.NOMBRE, gfs, static)
+try:
+    version = f"{modelo.NOMBRE} {modelo.RUTA.stat().st_mtime}"
+    Y, times = mapas((str(fecha) if modo == PASADA else "actual", gfs.descargado.isoformat()), version, gfs, static)
+except (FileNotFoundError, modelo.ModeloNoDisponible):
+    st.error(f"Copie el archivo de pesos en `{modelo.RUTA.relative_to(modelo.RAIZ).as_posix()}` (ver README).",
+             title="Faltan los pesos del modelo", icon=":material/error:")
+    st.stop()
 claves = nu.horas_noche(fecha, ini, fin)
 desde = ahora.replace(minute=0, second=0, microsecond=0) if modo == HOY else None
 resultados = sorted((nu.evaluar(p, Y, times, static, claves, cfg, desde) for p in st.session_state.parcelas),
@@ -289,8 +289,6 @@ with tab_dec:
         contraste(resultados, {p["id"]: nu.evaluar(p, G, gfs.times, static, claves, cfg, desde)
                                for p in st.session_state.parcelas})
         notas = []
-        if modelo.PROVISIONAL:
-            notas.append("PRUEBA: modelo provisional, no usar para decidir.")
         if cfg["revision_agronomica"] == "PENDIENTE":
             notas.append("Umbrales pendientes de revisión agronómica.")
         if modo == PASADA:

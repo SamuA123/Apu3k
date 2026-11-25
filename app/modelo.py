@@ -1,4 +1,4 @@
-"""Única puerta de entrada al modelo de downscaling.
+"""Única puerta de entrada al modelo de downscaling: la U-Net con la que compite el equipo.
 
 Contrato (no cambiar sin avisar):
     predecir(Xw, times, static) -> np.ndarray (N, 70, 35, 4)
@@ -7,29 +7,58 @@ Contrato (no cambiar sin avisar):
       static : dict con dem, wrf_lats, wrf_lons, gfs_lats, gfs_lons
       salida : RH %, T K, U y V m/s; fila 0 = sur
 
-PROVISIONAL: hoy usa el relleno de ejemplo_producto.py (interpolación + altura).
-NO es un modelo válido para la entrega. Al integrar los pesos de Kaggle se
-reemplaza `_calcular`, se cambia NOMBRE y se pone PROVISIONAL = False.
+La arquitectura vive en train/red.py (la misma que entrena y genera la submission). Los pesos se
+cargan una vez por proceso y se usan en CPU. Si faltan, se lanza ModeloNoDisponible: no hay
+ningún modelo de reemplazo.
 """
+import importlib.util
+import threading
+from pathlib import Path
+
 import numpy as np
 
-from ejemplo_producto import predecir as _relleno
+RAIZ = Path(__file__).resolve().parent.parent
+RUTA = RAIZ / "models" / "unet_global_s012.pt"
+NOMBRE = "U-Net unet_global (3 semillas)"
+PROVISIONAL = not RUTA.exists()
 
-PROVISIONAL = True
-NOMBRE = "relleno de ejemplo (interpolación + altura)"
+_cache: dict = {}
+_candado = threading.Lock()
 
 
-def _calcular(Xw, times, static):
-    return _relleno(Xw, static)
+class ModeloNoDisponible(RuntimeError):
+    pass
 
 
-def predecir(Xw, times, static):
+def _modulo_red():
+    spec = importlib.util.spec_from_file_location("apu3k_red", RAIZ / "train" / "red.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _cargado(static, ruta=None):
+    ruta = Path(ruta or RUTA)
+    if not ruta.exists():
+        raise ModeloNoDisponible(f"Faltan los pesos del modelo: {ruta.relative_to(RAIZ) if ruta.is_relative_to(RAIZ) else ruta}")
+    clave = (str(ruta), ruta.stat().st_mtime)
+    with _candado:
+        if clave not in _cache:
+            red = _modulo_red()
+            redes, norm, config = red.cargar(ruta, static, "cpu")   # strict: falla si static.npz no es el de entrenamiento
+            _cache.clear()
+            _cache[clave] = (red, redes, norm, config)
+        return _cache[clave]
+
+
+def predecir(Xw, times, static, ruta=None):
     Xw, times = np.asarray(Xw, np.float32), np.asarray(times).astype(str)
     if Xw.ndim != 5 or Xw.shape[1:] != (3, 17, 13, 4):
         raise ValueError(f"Xw debe ser (N, 3, 17, 13, 4) y llegó {Xw.shape}")
     if len(times) != len(Xw):
         raise ValueError(f"times tiene {len(times)} horas y Xw {len(Xw)}")
-    Y = np.asarray(_calcular(Xw, times, static))
+    red, redes, norm, _ = _cargado(static, ruta)
+    Y = red.predecir(redes, norm, Xw, times)
     if Y.shape != (len(Xw), 70, 35, 4):
         raise ValueError(f"El modelo devolvió {Y.shape}, se esperaba ({len(Xw)}, 70, 35, 4)")
     if not np.isfinite(Y).all():

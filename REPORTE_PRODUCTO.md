@@ -36,7 +36,7 @@ Parte de la decisión y no del mapa: ordena las parcelas por urgencia, dice hast
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 
-GFS de Open-Meteo (grilla 17 × 13) → ventanas t-2…t → modelo → mapas de 70 × 35 celdas de 3 km → celda de cada parcela → nivel por hora. La temperatura fija el nivel; la humedad da el punto de rocío; U y V dan la calma y el rumbo del viento. Frío, calmado y seco a la vez sube de Vigilar a Proteger. Alrededor hay caché y respaldo del GFS. Hoy la app usa un relleno; los pesos finales se conectan en `app/modelo.py` [PENDIENTE].
+GFS de Open-Meteo (grilla 17 × 13) → ventanas t-2…t → modelo → mapas de 70 × 35 celdas de 3 km → celda de cada parcela → nivel por hora. La temperatura fija el nivel; la humedad da el punto de rocío; U y V dan la calma y el rumbo del viento. Frío, calmado y seco a la vez sube de Vigilar a Proteger. Alrededor hay caché y respaldo del GFS. `app/modelo.py` carga los mismos pesos y la misma arquitectura (`train/red.py`) que generan la submission, en CPU.
 
 ## 6. Limitaciones y próximos pasos
 

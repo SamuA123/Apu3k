@@ -2,8 +2,7 @@
 
 Asistente local para promotores agrarios de Áncash: qué parcelas proteger de la helada y hasta qué hora.
 
-> **PROVISIONAL.** `modelo.py` usa todavía el relleno de ejemplo, no los pesos de Kaggle, y los umbrales de
-> `config.toml` están **pendientes de revisión agronómica**. No sirve aún para decidir.
+> Los umbrales de `config.toml` están **pendientes de revisión agronómica**.
 
 ## Ejecutar (Python 3.11 o superior, desde la raíz del repositorio)
 
@@ -36,7 +35,7 @@ No corrige la temperatura por la altura de la parcela: avisa la diferencia. No m
 
 ## Archivos
 
-- `modelo.py`: contrato `predecir(Xw, times, static)`. Para integrar los pesos: reemplazar `_calcular`, `NOMBRE` y `PROVISIONAL`.
+- `modelo.py`: contrato `predecir(Xw, times, static)`. Carga `models/unet_global_s012.pt` con la red de `train/red.py`, en CPU.
 - `nucleo.py`: horas, celdas y decisión. `datos.py`: GFS, caché, respaldo y parcelas.
 - `config.toml`: noche, umbrales y textos. `parcelas_ejemplo.json`: ejemplos, no lugares reales.
 - `parcelas.json` y `cache/`: se crean al usarlo y git los ignora.

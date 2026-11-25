@@ -1,4 +1,5 @@
 """Pruebas de lógica. Desde la raíz:  python -m pytest app/tests -q   (no usan internet ni static.npz)"""
+import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -75,13 +76,10 @@ def test_fuera_del_dominio():
     assert r.nivel == nu.FUERA
 
 
-def test_modelo_entrega_norte_arriba_como_fila_69():
+def test_sin_pesos_error_claro_y_sin_reemplazo(tmp_path):
     Xw = np.zeros((2, 3, 17, 13, 4), np.float32)
-    Xw[..., 1] = np.linspace(260, 300, 17)[:, None]              # GFS: fila 0 = norte, frío en el norte
-    plano = STATIC | dict(dem=np.full((70, 35), 3000.0))
-    Y = modelo.predecir(Xw, ["2026070200", "2026070201"], plano)
-    assert Y.shape == (2, 70, 35, 4)
-    assert Y[0, 69, 10, 1] < Y[0, 0, 10, 1]
+    with pytest.raises(modelo.ModeloNoDisponible, match="Faltan los pesos"):
+        modelo.predecir(Xw, ["2026070200", "2026070201"], STATIC, ruta=tmp_path / "no_existe.pt")
 
 
 def test_contrato_del_modelo_rechaza_formas():
@@ -166,8 +164,8 @@ def test_aviso_por_altura():
 
 def test_mensaje_lleva_notas():
     r = nu.evaluar(parcela(), Y_fija(15, t=-1), noche(), STATIC, noche(), CFG)
-    m = nu.mensaje([r], date(2026, 7, 1), {nu.PROTEGER: "Proteger"}, ["PRUEBA: modelo provisional"])
-    assert "PRUEBA" in m and "P: PROTEGER" in m
+    m = nu.mensaje([r], date(2026, 7, 1), {nu.PROTEGER: "Proteger"}, ["Umbrales pendientes de revisión agronómica."])
+    assert "pendientes" in m and "P: PROTEGER" in m
 
 
 # --- Caché y respaldo
@@ -270,3 +268,47 @@ def test_parcelas_guardar_y_validar(tmp_path):
     for malo in (("", -9, -77), ("a", None, -77), ("a", -95, -77), ("a", -9, -77, 9000)):
         with pytest.raises(ValueError):
             datos.nueva_parcela(*malo)
+
+
+# --- Modelo real (se saltan si faltan los pesos o la data)
+RAIZ = Path(__file__).resolve().parents[2]
+DATA = RAIZ / "data"
+CSV = RAIZ / "salidas" / "submission_unet_global_s012.csv"
+con_pesos = pytest.mark.skipif(not modelo.RUTA.exists(), reason="faltan models/unet_global_s012.pt")
+
+
+@con_pesos
+@pytest.mark.skipif(not ((DATA / "test.npz").exists() and (DATA / "static.npz").exists() and CSV.exists()),
+                    reason="faltan data/test.npz, data/static.npz o el CSV enviado en salidas/")
+def test_no_regresion_contra_la_submission():
+    """El producto reproduce el CSV enviado a Kaggle con los mismos pesos (tolerancia 0.02)."""
+    import pandas as pd
+    sys.path.insert(0, str(RAIZ / "train"))
+    from validacion import ventanas                     # mismas ventanas que generar_submission (con huecos)
+    te, st = np.load(DATA / "test.npz"), datos.cargar_static(DATA / "static.npz")
+    t = te["times"].astype(str)
+    W = ventanas(te["X"], t)
+    elegidas = [i for i, k in enumerate(t) if int(k[-2:]) % 3 == 0][::8]        # 33 horas evaluadas
+    Y = modelo.predecir(W[elegidas], t[elegidas], st)
+    sub = pd.read_csv(CSV).set_index("id")
+    for n, i in enumerate(elegidas):
+        ids = [f"{t[i]}_{r:02d}_{c:02d}" for r in range(70) for c in range(35)]
+        ref = sub.loc[ids, ["RH", "T", "U", "V"]].to_numpy().reshape(70, 35, 4)  # fila 0 = sur en ambos
+        assert np.abs(Y[n] - ref).max() < 0.02, (t[i], np.abs(Y[n] - ref).max((0, 1)))
+
+
+@con_pesos
+@pytest.mark.skipif(os.environ.get("APU3K_RED") != "1", reason="usa internet: APU3K_RED=1 para correrla")
+def test_punta_a_punta_gfs_actual(tmp_path, monkeypatch):
+    """Open-Meteo -> ventanas -> modelo -> decisión, sin caché previa."""
+    from gfs_forecast import make_windows
+    monkeypatch.setattr(datos, "CACHE", tmp_path)
+    g = datos.gfs_actual(CFG, forzar=True)
+    assert g.origen == "nuevo" and len(g.times) >= 48
+    st = datos.cargar_static()
+    Xw, t = make_windows(g.X, g.times)
+    Y = modelo.predecir(Xw, t, st)
+    assert 0 <= Y[..., 0].min() and Y[..., 0].max() <= 100 and 230 < Y[..., 1].min() and Y[..., 1].max() < 320
+    fecha = nu.noche_actual(datetime.now(UTC), CFG["noche"]["fin"]) + timedelta(days=1)
+    r = nu.evaluar(parcela(), Y, t, st, nu.horas_noche(fecha, 18, 8), CFG)
+    assert r.nivel != nu.FUERA and r.faltan == 0 and r.tmin is not None
