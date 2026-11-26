@@ -1,7 +1,7 @@
 # Modelo de downscaling de Apu3k
 
 Sección técnica para la pregunta 1 del reporte y el pitch. Cifras tomadas de los registros de experimentos
-(`salidas/*.log`, `*.csv` de la rama `modelo-unet`), de sus mensajes de commit y del código (`train/red.py`,
+(copiadas en [experimentos.md](experimentos.md) desde los registros de la rama `modelo-unet`), de sus mensajes de commit y del código (`train/red.py`,
 `train/unet.py`, `train/validacion.py`). Lo no medido queda como **[PENDIENTE]**.
 
 ## 1. Arquitectura: `gfs_global`
@@ -100,7 +100,7 @@ ridge por píxel) se documentan en `train/control.py` y `train/krr.py`: solos no
 | **`gfs_global`** (corrige al GFS interpolado) | **0.342** | **0.342** | **0.375** |
 | diferencia | +0.055 | +0.016 | +0.022 |
 
-Error frente al WRF en unidades físicas (RMSE, `salidas/base_gfs.csv`, 1 semilla):
+Error frente al WRF en unidades físicas (RMSE, registro `base_gfs` de [experimentos.md](experimentos.md), 1 semilla):
 
 | Modelo · corte | RH (%) | T (°C) | U (m/s) | V (m/s) |
 |---|---|---|---|---|
@@ -141,7 +141,7 @@ El ranking final usa el leaderboard privado (~70 %), que no se conoce hasta el c
 | Parámetros del ensamble de 5 semillas | 7 340 300 |
 | Tamaño de los pesos `gfs_global_s01234.pt` (5 redes, normalización y relieve) | 30.8 MB |
 | Inferencia de 24 h en CPU, 5 redes | 0.73–0.88 s con `gfs_global_s01234.pt` (Intel Core i5-13400F, 16 hilos, PyTorch 2.14, 5 repeticiones) |
-| Entrenamiento en GPU (RTX 3060), 1 semilla | `unet_global`: 154 s para los cortes de mayo y junio juntos; `gfs_global` en modo determinista: 559 s para los cortes lejano, junio y mayo (registros de `salidas/`) |
+| Entrenamiento en GPU (RTX 3060), 1 semilla | `unet_global`: 154 s para los cortes de mayo y junio juntos; `gfs_global` en modo determinista: 559 s para los cortes lejano, junio y mayo (registros de entrenamiento de la rama `modelo-unet`) |
 
 Comparación de referencia: según la guía del participante, cada simulación del modelo físico WRF a 3 km tarda
 horas de cómputo y requiere especialistas; el modelo produce las 24 horas en menos de un segundo en una CPU de escritorio.
