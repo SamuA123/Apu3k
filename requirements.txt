@@ -1,4 +1,4 @@
-# Versiones probadas con Python 3.11 (Windows). El producto corre en CPU.
+# Versiones probadas con Python 3.11 (Windows). Sirve para la app (CPU) y el notebook de entrenamiento.
 # Producto (app/)
 streamlit==1.67.0
 altair==6.3.0
@@ -6,8 +6,8 @@ numpy==2.4.6
 pandas==3.1.1
 requests==2.34.2
 matplotlib==3.11.2
-torch==2.15.0
+torch==2.14.1
 # Pruebas
 pytest==9.2.0
-# Notebook de entrenamiento (en Kaggle o Colab se usa el entorno de la plataforma)
+# Notebook de entrenamiento (en Kaggle o Colab se usa el entorno de la plataforma; para GPU local, train/requirements_entrenamiento.txt)
 jupyter==1.1.1

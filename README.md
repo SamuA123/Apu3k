@@ -40,17 +40,26 @@ Requiere Python 3.11 e internet para descargar el pronóstico.
 
    En Linux o macOS use `.venv/bin/python`. Se abre en `http://localhost:8501`. La instalación descarga unos cientos de MB y tarda varios minutos.
 
-   En Windows, clone el repositorio en una ruta corta (por ejemplo `C:\apu3k`): PyTorch trae archivos con rutas largas y `pip` falla con `OSError: [Errno 2] No such file or directory` si la carpeta está muy anidada.
+   En Windows, clone el repositorio en una ruta corta (por ejemplo `C:\Apu3k`; la carpeta debe tener como máximo unos 95 caracteres) o active *Long Paths* (requiere administrador). Con rutas largas, `pip` falla al instalar torch o jupyterlab (`OSError: [WinError 206]` o `[Errno 2]`), porque algunos de sus archivos superan el límite de 260 caracteres de Windows. Detalle: [docs/reproducibilidad.md](docs/reproducibilidad.md) [PENDIENTE: llega a esta rama en M4].
 
 Detalle del producto: [app/README.md](app/README.md). Pruebas: `.venv\Scripts\python -m pytest app/tests -q`.
 
 ## Reproducir la submission
 
-1. Baje toda la data a `data/` (`train.npz`, `test.npz`, `static.npz`, `sample_submission.csv`).
-2. Ejecute de principio a fin `train/submission_notebook.ipynb` (solo data oficial; semillas fijas; pensado para Kaggle o Colab con GPU). Genera `submission.csv` y los pesos de `models/`. [PENDIENTE: score privado y commit final; público 0.49324]
-3. La validación temporal (3 cortes) está en `train/validacion.py`.
+1. Baje toda la data de la [competencia](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) a `data/` (`train.npz`, `test.npz`, `static.npz`, `sample_submission.csv`). Se usa solo la data oficial.
+2. Ejecute de principio a fin `train/submission_notebook.ipynb`. Entrena `gfs_global` (la U-Net que corrige al GFS interpolado) con todo el train y las semillas 0 a 4, en modo determinista (`torch.use_deterministic_algorithms`), y promedia las 5 redes. Escribe `submission.csv` y `models/gfs_global_s01234.pt`, los mismos pesos que carga la app.
+   - Con GPU: unos 11 minutos en una RTX 3060 (medido por el equipo). En Kaggle o Colab, active la GPU.
+   - Prueba rápida en CPU: con la variable `QUICK=1` (1 semilla, 2 épocas) tarda ~3 minutos y escribe `train/submission_quick.csv` y `models/gfs_global_s0_quick.pt`:
 
-El producto se probó con torch 2.15.0 en CPU y reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.0098 en RH, 0.0015 en T, 0.0042 en U y 0.0033 en V (`app/tests`). La submission se generó con las versiones de `train/requirements_entrenamiento.txt` (torch 2.14.1 con CUDA 12.6); `requirements.txt` es para el producto.
+     ```powershell
+     cd train
+     $env:QUICK = "1"
+     ..\.venv\Scripts\jupyter nbconvert --to notebook --execute --output ejecutado.ipynb submission_notebook.ipynb
+     ```
+3. Score: [PENDIENTE: score final y commit de la submission]. Leaderboard público de los pesos actuales: 0.49324.
+4. La validación temporal (cortes de abril, mayo, junio y lejano) está en `train/validacion.py`; los experimentos, en [docs/modelo.md](docs/modelo.md).
+
+El producto reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.0098 en RH, 0.0015 en T, 0.0042 en U y 0.0033 en V (`app/tests`, en CPU). Un solo entorno (`requirements.txt`, torch 2.14.1, la versión de entrenamiento) sirve para la app y el notebook. En Windows, PyPI instala la versión para CPU; para GPU local use `train/requirements_entrenamiento.txt` (CUDA 12.6).
 
 ## Documentos
 
