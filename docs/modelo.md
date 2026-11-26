@@ -120,7 +120,7 @@ RH 0.483 frente a 0.433 y T 0.548 frente a 0.392; el viento casi no cambia (U 0.
 | starter del repositorio | 0.42784 |
 | `unet_global` ×3 | 0.48648 |
 | `unet_global` ×5 | 0.48547 |
-| `gfs_global` ×5 | [PENDIENTE] |
+| `gfs_global` ×5 | 0.49324 |
 
 El ranking final usa el leaderboard privado (~70 %), que no se conoce hasta el cierre.
 
@@ -130,8 +130,8 @@ El ranking final usa el leaderboard privado (~70 %), que no se conoce hasta el c
 |---|---|
 | Parámetros por red (`red.construir` con `CONFIGS["gfs_global"]`) | 1 468 060 |
 | Parámetros del ensamble de 5 semillas | 7 340 300 |
-| Tamaño de los pesos `gfs_global_s01234.pt` | [PENDIENTE] (`unet_global_s01234.pt`, misma arquitectura: 30.8 MB) |
-| Inferencia de 24 h en CPU, 5 redes | 0.77–0.83 s con `unet_global_s01234.pt` (Intel Core i5-13400F, 16 hilos, PyTorch 2.14); [PENDIENTE] con `gfs_global_s01234.pt` |
+| Tamaño de los pesos `gfs_global_s01234.pt` (5 redes, normalización y relieve) | 30.8 MB |
+| Inferencia de 24 h en CPU, 5 redes | 0.73–0.88 s con `gfs_global_s01234.pt` (Intel Core i5-13400F, 16 hilos, PyTorch 2.14, 5 repeticiones) |
 | Entrenamiento en GPU (RTX 3060), 1 semilla | `unet_global`: 154 s para los cortes de mayo y junio juntos; `gfs_global` en modo determinista: 559 s para los cortes lejano, junio y mayo (registros de `salidas/`) |
 
 Comparación de referencia: según la guía del participante, cada simulación del modelo físico WRF a 3 km tarda

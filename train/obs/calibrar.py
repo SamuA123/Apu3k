@@ -374,9 +374,15 @@ def main(ext, modelo):
                        f"de variación año a año dentro de cada estación ({len(m_)} estaciones).")
         if col_ == "modelo":
             W_unet = W_.round(2)
-    antes_txt = ""
+    antes_txt = ("\n## Noches de 2024 leídas por OCR\n"
+                 "Boletines DZ4 de 2024 con la tabla en imagen, leídos con train/obs/ocr_dz4.py (RapidOCR). Verificación: "
+                 "847 de 847 Tmin iguales al texto donde hay ambos, y 20 de 20 valores (Tmax y Tmin) revisados a mano contra "
+                 "el PDF. Control de plausibilidad para todas las filas: fuera la Tmin que se aleja más de 10 °C de la "
+                 "mediana de su estación (descarta 1: el boletín del 24/07/2024 repite en Pariacoto la Tmin de Aija). "
+                 "Con la U-Net unet_global, sumar esas 216 noches dejó el MAE LOYO calibrado en 1.74 °C (antes 1.72), con el criterio de elección de la versión 1.1.\n")
     if ANTES and Path(ANTES).exists():
-        mc0 = json.loads(Path(ANTES).read_text(encoding="utf8"))["metricas_cv"]
+        j0 = json.loads(Path(ANTES).read_text(encoding="utf8"))
+        mc0 = j0["metricas_cv"]
         filas_ = []
         for k_ in ("U-Net · LOYO · calibrada", "U-Net · LOSO · calibrada", "GFS interpolado · LOYO · calibrada"):
             a0 = mc0.get(k_, {})
@@ -385,12 +391,9 @@ def main(ext, modelo):
                            "MAE después": a1.get("mae"), "≤0 antes (obs/acierto/falsa/perdida)": a0.get("≤0: obs/acierto/falsa/perdida"),
                            "≤0 después": a1.get("≤0: obs/acierto/falsa/perdida"), "BSS≤0 antes": a0.get("BSS≤0"),
                            "BSS≤0 después": a1.get("BSS≤0")})
-        antes_txt = ("\n## Antes y después de sumar las noches de 2024 leídas por OCR\n"
-                     "Boletines DZ4 de 2024 con la tabla en imagen, leídos con train/obs/ocr_dz4.py (RapidOCR). Verificación: "
-                     "847 de 847 Tmin iguales al texto donde hay ambos, y 20 de 20 valores (Tmax y Tmin) revisados a mano contra "
-                     "el PDF. Control de plausibilidad para todas las filas: fuera la Tmin que se aleja más de 10 °C de la "
-                     "mediana de su estación (descarta 1: el boletín del 24/07/2024 repite en Pariacoto la Tmin de Aija).\n\n"
-                     + a_md(pd.DataFrame(filas_)) + "\n")
+        antes_txt += (f"\n## Comparación con la calibración anterior\n"
+                      f"Antes: {j0['modelo']} (calibración {j0['version']}); después: {modelo} (calibración {VERSION}). "
+                      "Mismas noches y mismo método de elección.\n\n" + a_md(pd.DataFrame(filas_)) + "\n")
 
     # filas de la validación cruzada (datos derivados de observaciones: solo en externo/, nunca en el repo)
     res["modelo"]["R"].to_csv(ext / f"cv_{modelo}.csv", index=False)
