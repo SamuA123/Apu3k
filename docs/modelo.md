@@ -100,6 +100,15 @@ ridge por píxel) se documentan en `train/control.py` y `train/krr.py`: solos no
 | **`gfs_global`** (corrige al GFS interpolado) | **0.342** | **0.342** | **0.375** |
 | diferencia | +0.055 | +0.016 | +0.022 |
 
+Error frente al WRF en unidades físicas (RMSE, `salidas/base_gfs.csv`, 1 semilla):
+
+| Modelo · corte | RH (%) | T (°C) | U (m/s) | V (m/s) |
+|---|---|---|---|---|
+| `gfs_global` · junio | 9.42 | 0.85 | 1.61 | 1.52 |
+| `gfs_global` · lejano | 10.91 | 1.05 | 1.84 | 1.75 |
+| `unet_global` · junio | 9.86 | 0.93 | 1.64 | 1.54 |
+| `unet_global` · lejano | 11.96 | 1.41 | 1.84 | 1.78 |
+
 La mayor ganancia está en el corte **lejano**, el que imita el test: al partir del GFS del día, el modelo depende
 menos de la climatología de febrero–junio, que no representa julio–agosto. Por variable, en el corte lejano:
 RH 0.483 frente a 0.433 y T 0.548 frente a 0.392; el viento casi no cambia (U 0.201 frente a 0.199, V 0.138 frente a 0.126).
