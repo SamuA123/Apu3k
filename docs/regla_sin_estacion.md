@@ -23,7 +23,7 @@ Se aplica a la temperatura horaria del modelo sin calibrar, después de corregir
 - **Vigilar:** alguna hora con T ≤ `t_vigilar_c` (3 °C), **o** una mínima entre las más frías de esa celda: T ≤ el percentil `percentil_vigilar` (p25) de la referencia.
 - **Sin alerta:** en otro caso. La app no afirma que no helará: el aviso de la tarjeta lo recuerda.
 
-**Referencia:** `app/calibracion/referencia_tmin_modelo.json`, generado con `docs/referencia_tmin.py`. Contiene p10, p25 y p50 de la Tmin nocturna (18:00–08:00, hora de Lima) **del mismo modelo sin calibrar**, por celda, en las 92 noches de junio a agosto de 2026, con los pesos del modelo cargado (hoy `gfs_global_s01234`) y el GFS archivado de Open-Meteo. Hay que regenerarla si cambian los pesos. Valores del p25 en la franja agrícola sin estación: [CIFRA tras la calibración 1.2].
+**Referencia:** `app/calibracion/referencia_tmin_modelo.json`, generado con `docs/referencia_tmin.py`. Contiene p10, p25 y p50 de la Tmin nocturna (18:00–08:00, hora de Lima) **del mismo modelo sin calibrar**, por celda, en las 92 noches de junio a agosto de 2026, con los pesos del modelo cargado (hoy `gfs_global_s01234`) y el GFS archivado de Open-Meteo. Hay que regenerarla si cambian los pesos. En la franja agrícola sin estación, el p25 va de 2.2 a 8.0 °C (p10–p90; mediana 4.4 °C).
 
 ## Razones
 
@@ -34,6 +34,7 @@ Se aplica a la temperatura horaria del modelo sin calibrar, después de corregir
 
 ## Límites y efectos conocidos
 
+- **Resultado en el invierno de 2026** (`docs/frecuencia_alertas.md`, lógica de la app): en las 510 celdas agrícolas sin estación, la regla da Vigilar en al menos 23 de 92 noches y Proteger casi nunca (p90 = 0), porque el modelo sin calibrar rara vez llega a 0 °C. Puede quedarse corta donde sí hiela: es la principal limitación fuera de la zona calibrada.
 - **El 25 % es una frecuencia por construcción:** con la referencia de 2026, en el invierno de 2026 cada celda tiene Vigilar en al menos ~1 de cada 4 noches. Un año más frío daría más avisos y uno más cálido, menos. No se ha comprobado si esas noches coinciden con las heladas reales.
 - **Una sola temporada de referencia.** La referencia depende de los pesos: si cambia el modelo, se regenera con `docs/referencia_tmin.py`.
 - **En verano** casi ninguna noche está bajo el p25 de invierno, así que la regla dará pocos avisos, como corresponde a la temporada de lluvias.
