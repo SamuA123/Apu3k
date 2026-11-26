@@ -11,6 +11,13 @@ Asistente de heladas para **promotores agrarios de Áncash** (Cordillera Blanca 
 
 ## Qué hace
 
+| Decisión de la noche | GFS frente al modelo de 3 km |
+|---|---|
+| <img src="docs/img/app_decision.png" width="260" alt="Caso de demostración del 20/07/2026: Sí, proteger 2 de 3 parcelas"> | <img src="docs/img/app_contraste.png" width="260" alt="Tarjeta del valle sin alerta y tabla que compara la decisión del GFS con la del modelo calibrado"> |
+
+*Caso de demostración (noche pasada, parcelas de ejemplo). Las cifras salen de la app; ver [docs/demo.md](docs/demo.md).*
+
+
 1. Descarga el pronóstico GFS actual de Open-Meteo (con caché y respaldo si la API falla).
 2. El modelo de downscaling (`train/red.py`, los mismos pesos de la submission) produce mapas horarios de 3 km de humedad, temperatura y viento.
 3. Para cada parcela del usuario decide **Proteger, Vigilar o Sin alerta**, con horario en hora de Lima y explicación: mínima, punto de rocío (helada blanca o negra) y viento.
