@@ -456,7 +456,7 @@ def test_regla_de_distancia_cerca_calibra_lejos_no():
     lejos = nu.evaluar(parcela(lat=WLAT[35], lon=WLON[0]), Y_fija(15, t=1), noche(), STATIC, noche(), CFG, cal=cal)
     assert cal.dist[35, 0] >= CFG["probabilidad"]["max_km_confiable"]
     assert not lejos.cal["confiable"] and lejos.tmin == pytest.approx(1.0)       # sin calibrar
-    assert any("Sin estación cercana" in a and "±5 °C" in a for a in lejos.avisos)
+    assert any("Sin estación cercana" in a and "varios grados" in a for a in lejos.avisos)
     assert not any("Probabilidad" in x for x in lejos.porque)
     m = nu.linea(lejos, CFG["mensaje"]["es"])
     assert "sin estación cercana" in m and "probable" not in m and "%" not in m
@@ -651,3 +651,13 @@ def test_calibracion_de_otro_modelo_no_se_aplica():
     assert "unet_global_s01234" in cb.para_estos_pesos(c, "gfs_global_s01234.pt")[1]
     c.modelo = "gfs_global_s01234"
     assert cb.para_estos_pesos(c, "models/gfs_global_s01234.pt")[0] is c
+
+
+def test_app_sin_pesos_dice_que_faltan(monkeypatch, tmp_path):
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.setattr(modelo, "RUTA", tmp_path / "gfs_global_s01234.pt")      # pesos ausentes
+    at = AppTest.from_file(str(Path(modelo.__file__).with_name("streamlit_app.py")), default_timeout=60).run()
+    assert not at.exception
+    assert any(e.value.startswith("Falta `") and "gfs_global_s01234.pt" in e.value and "README" in e.value
+               for e in at.error)
+    assert not any("static.npz" in e.value for e in at.error)

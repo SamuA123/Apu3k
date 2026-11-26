@@ -4,14 +4,14 @@
 
 ## Por qué hace falta
 
-La calibración con estaciones (`docs/calibracion.md`) solo funciona **cerca de una estación**. Si se deja fuera cada estación, que es lo que le pasa a una parcela sin estación, el sesgo no se transfiere: la mínima calibrada no mejora y su probabilidad sale peor que la climatología. Además, el sesgo del modelo cambia mucho de una estación a otra. En la versión 1.0 del JSON va de −6.05 a +5.28 °C según la estación; la cifra se actualizará con la 1.1.
+La calibración con estaciones (`docs/calibracion.md`) solo funciona **cerca de una estación**. Si se deja fuera cada estación, que es lo que le pasa a una parcela sin estación, el sesgo no se transfiere: la mínima calibrada no mejora y su probabilidad sale peor que la climatología. Además, el sesgo del modelo cambia mucho de una estación a otra. En la calibración 1.2 va de −6.09 °C (Chavín) a +7.18 °C (Yungay) según la estación (`docs/calibracion.md`, "Por estación").
 
 Por eso la app distingue dos zonas según `dist_estacion_km` de la celda de la parcela:
 
 | Zona | Condición | Qué muestra |
 |---|---|---|
 | Con calibración | < `max_km_confiable` (15 km) | Mínima esperada calibrada, rango probable, probabilidad de helada y estación usada |
-| Sin estación cercana | ≥ 15 km, o si `prob_ajuste` no es "ninguno" | Mínima del modelo **sin calibrar**, sin probabilidad, con el aviso de que puede desviarse varios grados (hasta ±5 °C) |
+| Sin estación cercana | ≥ 15 km, o si `prob_ajuste` no es "ninguno" | Mínima del modelo **sin calibrar**, sin probabilidad, con el aviso de que puede desviarse varios grados (entre −6 y +7 °C según la estación) |
 
 Cobertura: 851 de 2450 celdas (35 %) y 400 de las 910 celdas de 3000–4100 m (44 %) quedan a menos de 15 km de una estación. **Más de la mitad de la franja agrícola usa esta regla.**
 

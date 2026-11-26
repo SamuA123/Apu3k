@@ -40,14 +40,21 @@ Requiere Python 3.11 e internet para descargar el pronóstico.
 
    En Linux o macOS use `.venv/bin/python`. Se abre en `http://localhost:8501`. La instalación descarga unos cientos de MB y tarda varios minutos.
 
-   En Windows, clone el repositorio en una ruta corta (por ejemplo `C:\Apu3k`; la carpeta debe tener como máximo unos 95 caracteres) o active *Long Paths* (requiere administrador). Con rutas largas, `pip` falla al instalar torch o jupyterlab (`OSError: [WinError 206]` o `[Errno 2]`), porque algunos de sus archivos superan el límite de 260 caracteres de Windows. Detalle: [docs/reproducibilidad.md](docs/reproducibilidad.md) [PENDIENTE: llega a esta rama en M4].
+   En Windows, clone el repositorio en una ruta corta (por ejemplo `C:\Apu3k`; la carpeta debe tener como máximo unos 95 caracteres) o active *Long Paths* (requiere administrador). Con rutas largas, `pip` falla al instalar torch o jupyterlab (`OSError: [WinError 206]` o `[Errno 2]`), porque algunos de sus archivos superan el límite de 260 caracteres de Windows. Detalle: [docs/reproducibilidad.md](docs/reproducibilidad.md).
 
-Detalle del producto: [app/README.md](app/README.md). Pruebas: `.venv\Scripts\python -m pytest app/tests -q`.
+Detalle del producto: [app/README.md](app/README.md).
+
+**Pruebas:**
+
+```powershell
+.venv\Scripts\python -m pytest app/tests -q                                    # producto
+.venv\Scripts\python -I -m unittest discover -s train/obs -p "test_*.py"       # lectura de observaciones
+```
 
 ## Reproducir la submission
 
 1. Baje toda la data de la [competencia](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) a `data/` (`train.npz`, `test.npz`, `static.npz`, `sample_submission.csv`). Se usa solo la data oficial.
-2. Ejecute de principio a fin `train/submission_notebook.ipynb`. Entrena `gfs_global` (la U-Net que corrige al GFS interpolado) con todo el train y las semillas 0 a 4, en modo determinista (`torch.use_deterministic_algorithms`), y promedia las 5 redes. Escribe `submission.csv` y `models/gfs_global_s01234.pt`, los mismos pesos que carga la app.
+2. Ejecute de principio a fin `train/submission_notebook.ipynb`. Entrena `gfs_global` (la U-Net que corrige al GFS interpolado) con todo el train y las semillas 0 a 4, en modo determinista (`torch.use_deterministic_algorithms`), y promedia las 5 redes. Escribe `train/submission.csv` (en la carpeta desde donde se ejecuta el notebook) y `models/gfs_global_s01234.pt`, los mismos pesos que carga la app.
    - Con GPU: unos 11 minutos en una RTX 3060 (medido por el equipo). En Kaggle o Colab, active la GPU.
    - Prueba rápida en CPU: con la variable `QUICK=1` (1 semilla, 2 épocas) tarda ~3 minutos y escribe `train/submission_quick.csv` y `models/gfs_global_s0_quick.pt`:
 
@@ -57,13 +64,18 @@ Detalle del producto: [app/README.md](app/README.md). Pruebas: `.venv\Scripts\py
      ..\.venv\Scripts\jupyter nbconvert --to notebook --execute --output ejecutado.ipynb submission_notebook.ipynb
      ```
 3. Score: [PENDIENTE: score final y commit de la submission]. Leaderboard público de los pesos actuales: 0.49324.
-4. La validación temporal (cortes de abril, mayo, junio y lejano) está en `train/validacion.py`; los experimentos, en [docs/modelo.md](docs/modelo.md).
+4. La validación temporal (4 cortes: abril, mayo, junio y lejano) está en `train/validacion.py`; los experimentos, en [docs/modelo.md](docs/modelo.md) y [docs/experimentos.md](docs/experimentos.md).
 
 El producto reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.0098 en RH, 0.0015 en T, 0.0042 en U y 0.0033 en V (`app/tests`, en CPU). Un solo entorno (`requirements.txt`, torch 2.14.1, la versión de entrenamiento) sirve para la app y el notebook. En Windows, PyPI instala la versión para CPU; para GPU local use `train/requirements_entrenamiento.txt` (CUDA 12.6).
 
 ## Documentos
 
+- [docs/modelo.md](docs/modelo.md) y [docs/experimentos.md](docs/experimentos.md): arquitectura, validación y todos los experimentos.
+- [docs/reproducibilidad.md](docs/reproducibilidad.md): reproducción desde un clon limpio.
+- [docs/validacion_observaciones.md](docs/validacion_observaciones.md): el modelo frente a estaciones.
 - [docs/calibracion.md](docs/calibracion.md): calibración con estaciones y su validación (por año nuevo y dejando una estación fuera).
+- [docs/figuras/](docs/figuras/): figuras para el reporte y el video.
+- [docs/preguntas_jurado.md](docs/preguntas_jurado.md): preguntas probables del jurado.
 - [docs/regla_sin_estacion.md](docs/regla_sin_estacion.md): regla prudente lejos de las estaciones (PENDIENTE).
 - [docs/frecuencia_alertas.md](docs/frecuencia_alertas.md): cuántas noches avisa la app.
 - [docs/demo.md](docs/demo.md): recorrido para el video.
