@@ -1,5 +1,5 @@
 {
-  "nota": "Noches pasadas de 2026 y parcelas de EJEMPLO (no son lugares reales) cerca de estaciones con muchas noches observadas (Pachacoto, Anta), donde la calibración está comprobada. Elegidas porque el modelo calibrado y el GFS discrepan.",
+  "nota": "Noches pasadas de 2026 y parcelas de EJEMPLO (no son lugares reales) cerca de estaciones con muchas noches observadas (Pachacoto, Anta), donde la calibración está comprobada. Elegidas con el modelo gfs_global_s01234 y la calibración 1.2 porque la decisión del modelo calibrado y la del GFS difieren.",
   "parcelas": [
     {
       "id": "demoA",
@@ -27,8 +27,8 @@
     }
   ],
   "casos": [
-    "2026-06-22",
-    "2026-08-02",
-    "2026-08-06"
+    "2026-07-20",
+    "2026-07-06",
+    "2026-06-27"
   ]
 }

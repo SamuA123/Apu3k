@@ -1,58 +1,69 @@
 # Reporte del producto · Apu3k
 
-> **BORRADOR.** Los campos [PENDIENTE] se completan al congelar el modelo.
-
 **Integrantes:** [PENDIENTE]
-**Producto:** se ejecuta en local, ver [README](README.md)
+**Producto:** se ejecuta en local, ver [README](README.md) (no necesita descargar la data de Kaggle)
 **Video pitch:** [PENDIENTE]
+**Submission final que usa el producto:** [PENDIENTE: cuál de las 2 finales] · pesos `models/gfs_global_s01234.pt`
 
 ---
 
 ## 1. ¿Qué modelo o arquitectura usaron?
 
-[PENDIENTE: arquitectura, entradas y función de pérdida finales.] La validación usa tres cortes temporales (10–23 abr, 16–30 may y 16–30 jun de 2024): cada uno entrena solo con el pasado, deja 24 horas de separación y puntúa a las 00, 03, …, 21 UTC (`train/validacion.py`).
+Una U-Net que **corrige al GFS interpolado a 3 km** (`gfs_global`): para cada hora, salida = GFS interpolado + climatología horaria del residuo + corrección de la red. Entradas: GFS en t−2, t−1 y t (4 variables), hora UTC, 6 canales de relieve y mapas aprendidos. Tiene un codificador en la grilla GFS, una U-Net de 3 niveles en la grilla de 3 km y una rama global que mira todo el GFS. La pérdida es la media de la RMSE de cada variable normalizada, para que las 4 pesen igual, como en la métrica oficial. Se entrena 30 épocas fijas, con un ensamble de 5 semillas y solo la data oficial. Detalle y experimentos, incluidos los que no funcionaron: [docs/modelo.md](docs/modelo.md).
+
+**Validación:** corte temporal, nunca aleatorio, con 24 h de separación y puntaje solo a las 00, 03, …, 21 UTC (`train/validacion.py`). El corte "lejano" entrena hasta el 14/05 y evalúa del 16 al 30/06, para simular el salto de estación del test (julio–agosto). Ahí está la mayor ganancia frente a corregir la climatología: 0.342 frente a 0.287.
 
 | | |
 |---|---|
-| Arquitectura | [PENDIENTE] |
-| Parámetros / tamaño de los pesos | [PENDIENTE] |
-| Score en el leaderboard público | [PENDIENTE] |
-| Score en tu validación local | [PENDIENTE] |
-| Tiempo de inferencia (24 horas de pronóstico) y hardware | [PENDIENTE] |
+| Arquitectura | U-Net residual + rama global, sobre la base GFS interpolada; ensamble de 5 semillas |
+| Parámetros / tamaño de los pesos | 1 468 060 por red (7 340 300 en el ensamble); 30.8 MB con normalización y relieve |
+| Score en el leaderboard público | 0.49324 (starter: 0.42784) |
+| Score en tu validación local | 1 semilla: lejano 0.342 · mayo 0.342 · junio 0.375 (starter, 3 semillas: mayo 0.301 · junio 0.334) |
+| Tiempo de inferencia (24 horas de pronóstico) y hardware | 0.73–0.88 s en CPU (Intel Core i5-13400F), las 5 redes |
 
 ## 2. ¿Para quién es y qué problema le resuelve?
 
-Para un promotor agrario de Áncash que avisa a varios productores. Su decisión de cada tarde: qué parcelas proteger de la helada, desde qué hora y hasta cuándo. Una celda de ~27 km da un solo valor donde puede haber valle, ladera y puna.
+Para un **promotor agrario de Áncash** que avisa a varios productores. Su decisión de cada tarde: qué parcelas proteger de la helada, desde qué hora y hasta cuándo. Hoy cuenta con pronósticos gratuitos como el GFS, que da un solo valor por celda de ~27 km donde conviven valle, ladera y puna. Con la app recibe una respuesta por parcela: Proteger, Vigilar o Sin alerta, con horario, motivo y un rango probable de la mínima.
 
-Uso real con usuarios: [PENDIENTE: entrevistas o pruebas].
+Uso real con usuarios: [PENDIENTE: entrevistas o pruebas con promotores].
 
 ## 3. ¿Cuál es la propuesta de valor del producto?
 
-Una respuesta por parcela, con horas y motivo, lista para reenviar por WhatsApp, en lugar de un mapa que hay que interpretar. Beneficio medido: [PENDIENTE].
+Decir a quién avisar esta noche **sin llenar de falsas alarmas al resto**. Cerca de una estación, comprobado con un año que el modelo no vio, la alerta calibrada de la app tuvo **16 falsas alarmas de helada frente a 79 del GFS calibrado**, con 111 aciertos frente a 124, de 158 heladas observadas. Son unas 5 veces menos falsas alarmas a cambio de ~10 % menos aciertos ([docs/calibracion.md](docs/calibracion.md)). El aviso sale listo para WhatsApp. Esa calibración cubre el 44 % de las celdas de 3000–4100 m. Beneficio medido con usuarios: [PENDIENTE].
 
 ## 4. ¿Por qué tu producto es diferente a algo usual?
 
-Parte de la decisión y no del mapa: ordena las parcelas por urgencia, dice hasta qué hora y explica por qué. Muestra además qué cambia entre el GFS y el mapa de 3 km en cada parcela. Es explícito con lo que no sabe: avisa si faltan horas, si la parcela está fuera de la zona o si su altura difiere de la celda, y no muestra probabilidades sin calibrar.
+- **Parte de la decisión, no del mapa:** ordena las parcelas por urgencia, dice hasta qué hora y por qué (mínima, helada blanca o negra, viento calmado).
+- **Dice cuánto confiar:** calibra con estaciones solo donde la validación lo respalda (a menos de 15 km). Más lejos lo avisa, no muestra probabilidad y usa una regla prudente ([docs/regla_sin_estacion.md](docs/regla_sin_estacion.md)).
+- **Muestra el efecto del modelo:** compara, parcela por parcela, la decisión con el GFS grueso y con el modelo de 3 km.
+- **Funciona en el terreno:** pensada para celular, con caché y respaldo si Open-Meteo falla, y con los casos de demostración disponibles sin internet.
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 
-GFS de Open-Meteo (grilla 17 × 13) → ventanas t-2…t → modelo → mapas de 70 × 35 celdas de 3 km → corrección de la hora 00 UTC → celda de cada parcela → **calibración con estaciones** → nivel por hora. `app/modelo.py` carga los mismos pesos y la misma arquitectura (`train/red.py`) que generan la submission, en CPU.
+GFS actual de Open-Meteo (grilla 17 × 13) → ventanas t−2…t por hora real → **modelo de 3 km** (`app/modelo.py` carga los mismos pesos y la misma arquitectura, `train/red.py`, que generan la submission, en CPU) → mapas horarios de 70 × 35 de humedad, temperatura y viento → corrección de la hora 00 UTC → celda de cada parcela → calibración con estaciones → nivel por hora → tarjeta, mensaje y mapa.
 
-- **Calibración (posproceso del producto).** Sin calibrar, en 13 estaciones el modelo detectó 0 de 126 heladas de 0 °C o menos (docs/validacion_observaciones.md). La app resta a la temperatura del modelo un sesgo por zona (`sesgo_c`), estimado con estaciones (SENAMHI, boletines del Reporte meteorológico DZ4; NOAA ISD, estación SPHZ de Anta), y desplaza igual toda la noche. La calibración se validó de dos formas: con un año nuevo en zonas con estación, mejora claramente; dejando fuera cada estación (una parcela sin estación), no mejora la mínima y su probabilidad sale peor que la climatología [PENDIENTE: cifras del JSON final]. Por eso la app solo muestra la probabilidad cerca de una estación (límite configurable, hoy 10 km) y, más lejos, da la mínima con un rango amplio, marcada como poco confiable. Calibra solo la temperatura; no cambia el modelo ni la submission de Kaggle.
-- **Probabilidad.** Con la dispersión del error en cada zona (`sigma_c`), la app estima la probabilidad de que la mínima baje de 0 °C y de 3 °C, muestra "mínima esperada X °C (probable entre a y b °C)" y decide Proteger o Vigilar con niveles de `app/config.toml` [PENDIENTE: revisión agronómica]. El mensaje de WhatsApp lleva el rango y la palabra "probable", sin porcentajes.
-- **Humedad y viento** salen del modelo de 3 km: conservando su punto de rocío, distinguen si sería helada blanca (con escarcha) o negra (aire seco), y si el aire está calmado.
-- Muestra la estación de referencia más cercana y su distancia; lejos de estaciones avisa y no muestra probabilidad.
-- Si falta el archivo de calibración, la app sigue con reglas fijas y avisa que puede estar varios grados desviada.
-- Alrededor hay caché y respaldo del GFS, mensaje para WhatsApp, vista de 3 noches y casos de demostración.
+- **Corrección de 00 UTC.** El WRF de entrenamiento salta a las 00 UTC (19:00 en Lima), probablemente por el reinicio diario de sus corridas, y el modelo lo reproduce. Para decidir, la app reemplaza esa hora por el promedio de 23 y 01 UTC. En Kaggle no se toca.
+- **Calibración con estaciones (solo producto).** Fuentes: SENAMHI, Dirección Zonal 4, *Reporte meteorológico DZ4* (boletines diarios publicados en gob.pe; datos preliminares), y NOAA NCEI, Integrated Surface Database, estación 84542099999 (SPHZ, Anta). Son 1349 noches de 13 estaciones, en jul–ago 2024, jun–ago 2025 y jun–ago 2026; en el repositorio solo hay estadísticas derivadas. La app resta un sesgo por zona a la temperatura del modelo y estima P(Tmin ≤ u) con una normal de dispersión σ por zona. Resultados ([docs/calibracion.md](docs/calibracion.md)):
+
+| Validación | Fuente | MAE (°C) | Heladas ≤ 0 °C: acierto / falsa / perdida (de 158) | BSS ≤ 0 °C |
+|---|---|---|---|---|
+| Año nuevo, con estación (LOYO) | Modelo 3 km calibrado | 1.62 | 111 / 16 / 47 | 0.67 |
+| Año nuevo, con estación (LOYO) | GFS calibrado | 2.11 | 124 / 79 / 34 | 0.486 |
+| Sin estación (LOSO) | Modelo 3 km calibrado | 3.60 | 20 / 164 / 138 | −0.171 |
+| Sin estación (LOSO) | GFS calibrado | 4.17 | 41 / 398 / 117 | −0.52 |
+| Cualquiera | Modelo 3 km sin calibrar | 3.84 | 0 / 8 / 158 | — |
+
+  El sesgo de cada estación es estable entre años: r de 0.94 a 0.99 entre pares de años, y su variación año a año (0.56 °C²) es pequeña frente a la variación entre estaciones (16.69 °C²). Por eso corregir con años anteriores es defendible donde hay estación; donde no la hay, ninguna fuente sirve calibrada. Con las reglas actuales, en la validación por año, las noches con Proteger acompañaron al 88 % de las heladas observadas, y el 72 % de los Proteger coincidió con una helada observada.
+- **Decisión.** Cerca de una estación (< 15 km): Proteger si P(Tmin ≤ 0 °C) ≥ 0.3; Vigilar si P(≤ 0 °C) ≥ 0.1 o P(≤ 3 °C) ≥ 0.5. Lejos: regla prudente sobre el modelo sin calibrar. Los niveles están en `app/config.toml` y quedan **pendientes de revisión agronómica**.
+- **Humedad y viento** del modelo: conservando su punto de rocío, distinguen helada blanca (con escarcha) de negra (aire seco), y si el aire está calmado.
+- **Alrededor:** mensaje para WhatsApp con el rango y la palabra "probable" (sin porcentajes), vista de 3 noches, mapa con la zona calibrada y el sesgo de cada estación, y casos de demostración que funcionan sin internet.
 
 ## 6. Limitaciones y próximos pasos
 
-- Niveles de probabilidad y consejos **pendientes de revisión agronómica**.
-- La calibración usa pocas estaciones (13) y pocos inviernos, con boletines preliminares sin control de calidad propio; en muchos boletines de 2024 la tabla es una imagen y esos días faltan. La estación mide un punto y el modelo una celda de 3 km: el sesgo mezcla el error del modelo con la diferencia de altura entre estación y celda. Lejos de las estaciones la corrección no se transfiere: con el borrador, solo ~18 % de las celdas está a 10 km o menos de una estación. Además, lejos de ellas la σ crece y la probabilidad de helada sube por incertidumbre, no por un frío más seguro: la regla de decisión debe revisarse con eso en cuenta.
-- La probabilidad supone un error normal con la dispersión medida; no está validada como probabilidad (falta un diagrama de fiabilidad).
-- Da temperatura del aire a 2 m, no la del cultivo. Cerca del suelo puede hacer más frío.
-- El modelo se entrena con febrero–junio de 2024 y aprende a imitar el WRF, no mediciones; sin calibrar, sale más cálido en la puna.
-- El WRF de entrenamiento salta a las 00 UTC (19:00 en Lima), probablemente por el reinicio diario de sus corridas: la temperatura de cada celda cambia de -4,4 a +4,7 °C (p5/p95) y el viento medio cae a menos de la mitad. El modelo lo reproduce y en Kaggle se mantiene; el producto reemplaza esa hora por el promedio de 23 y 01 UTC antes de decidir (configurable en `app/config.toml`).
-- No usa nubosidad ni humedad del suelo.
-- Las parcelas se guardan en un archivo local compartido: no está listo para varios usuarios.
-- Próximos pasos: revisión agronómica, prueba con promotores, diagrama de fiabilidad de la probabilidad, más estaciones y quechua de Áncash revisado por hablantes.
+- **Niveles de alerta y consejos pendientes de revisión agronómica**, y sin prueba con promotores todavía.
+- **Calibración:** 13 estaciones y 3 temporadas secas, con boletines preliminares (los de 2024 leídos por OCR y verificados). La estación mide un punto y el modelo una celda de 3 km: el sesgo mezcla el error del modelo con la diferencia de altura. Lejos de las estaciones el sesgo no se transfiere, y más de la mitad de la franja agrícola (56 % de las celdas de 3000–4100 m) usa la regla prudente sin calibrar.
+- **Probabilidad:** normal con σ por zona; según el diagrama de confiabilidad es conservadora cerca de las estaciones (una P de 0.5 corresponde a una frecuencia observada mayor). Lejos de ellas no se muestra.
+- **Frecuencia de alertas:** donde casi siempre hiela (en Pachacoto, el 86 % de las noches observadas) la app avisa casi todas las noches, lo que es en gran parte correcto pero puede cansar. Hay que revisar la regla con agrónomos.
+- **Modelo:** imita al WRF (febrero–junio de 2024), no a mediciones; da temperatura del aire a 2 m en una celda de 3 km, no la del cultivo. No usa nubosidad ni humedad del suelo.
+- **Producto:** corre en local; las parcelas se guardan en un archivo de esa computadora y no está listo para varios usuarios.
+- **Próximos pasos:** revisión agronómica y prueba con promotores; más estaciones para extender la zona calibrada; mensajes en quechua de Áncash revisados por hablantes; despliegue con cuentas por usuario.

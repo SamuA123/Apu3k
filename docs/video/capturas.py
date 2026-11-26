@@ -3,7 +3,7 @@
 Requiere la app corriendo y Playwright con Microsoft Edge (o Chromium) instalado aparte:
     pip install playwright            # no está en requirements.txt: solo para preparar el video
     streamlit run app/streamlit_app.py --server.headless=true --server.port=8501
-    python docs/video/capturas.py --url http://localhost:8501 --caso "lun 22/06"
+    python docs/video/capturas.py --url http://localhost:8501 --caso "lun 20/07"
 
 Las capturas reflejan los pesos, la calibración y el GFS archivado en ese momento: regenérelas antes de
 grabar para que coincidan con las cifras del guion.
@@ -70,7 +70,7 @@ def capturar(url, caso, canal, oscuro):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8501")
-    ap.add_argument("--caso", default="lun 22/06", help="etiqueta del caso de demostración, como aparece en la app")
+    ap.add_argument("--caso", default="lun 20/07", help="etiqueta del caso de demostración, como aparece en la app")
     ap.add_argument("--canal", default="msedge", help="msedge, chrome o vacío para el Chromium de Playwright")
     ap.add_argument("--oscuro", action="store_true")
     a = ap.parse_args()
