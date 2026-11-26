@@ -25,6 +25,11 @@ COLORES = {nu.PROTEGER: "red", nu.VIGILAR: "orange", nu.SIN_ALERTA: "green", nu.
 HOY, MANANA, PASADA = "Esta noche", "Mañana", "Fecha pasada"
 
 
+def ruta_pesos():
+    r = modelo.RUTA
+    return r.relative_to(modelo.RAIZ).as_posix() if r.is_relative_to(modelo.RAIZ) else str(r)
+
+
 @st.cache_resource(show_spinner=False)
 def static_cargado(mtime, mtime_pesos):
     return datos.cargar_static()
@@ -304,6 +309,11 @@ st.session_state.setdefault("n_form", 0)
 
 st.header("¿Protejo esta noche?", anchor=False)
 
+if not modelo.RUTA.exists():
+    st.error(f"Falta `{ruta_pesos()}` (ver README).",
+             title="Faltan los pesos del modelo", icon=":material/error:")
+    st.stop()
+
 try:
     static = static_cargado(datos.STATIC.stat().st_mtime if datos.STATIC.exists() else None,
                             modelo.RUTA.stat().st_mtime if modelo.RUTA.exists() else None)
@@ -362,7 +372,7 @@ try:
     version = f"{modelo.NOMBRE} {modelo.RUTA.stat().st_mtime}"
     Y, times = mapas((str(fecha) if modo == PASADA else "actual", gfs.descargado.isoformat()), version, gfs, static)
 except (FileNotFoundError, modelo.ModeloNoDisponible):
-    st.error(f"Copie el archivo de pesos en `{modelo.RUTA.relative_to(modelo.RAIZ).as_posix()}` (ver README).",
+    st.error(f"Copie el archivo de pesos en `{ruta_pesos()}` (ver README).",
              title="Faltan los pesos del modelo", icon=":material/error:")
     st.stop()
 claves = nu.horas_noche(fecha, ini, fin)
@@ -489,7 +499,7 @@ with tab_inf:
 - **Cerca de una estación** (a menos de {pc['max_km_confiable']:.0f} km) la corrección se comprobó con años nuevos.
   **Más lejos no funciona**: al dejar fuera cada estación, no mejoró la mínima y la probabilidad salió peor que la
   climatología. Ahí la app no muestra probabilidad: da la mínima del modelo **sin calibrar**, que puede desviarse
-  varios grados (hasta ±5 °C), y una regla prudente (pendiente de revisión): Proteger si el modelo llega a
+  varios grados (entre −6 y +7 °C según la estación), y una regla prudente (pendiente de revisión): Proteger si el modelo llega a
   {um['t_proteger_c']:.0f} °C; Vigilar si llega a {um['t_vigilar_c']:.0f} °C o si la noche está entre el 25 % más
   frío de esa zona en el invierno de 2026, según el mismo modelo.
 - Fuentes: {'; '.join(CAL.fuente)}. Método: {CAL.metodo}.

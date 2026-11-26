@@ -1,6 +1,6 @@
 # Storyboard del video
 
-Formato vertical de celular para la demo (390 × 844), con la voz del guion (`guion.md`). Las capturas `capturas/*.png` se generan con `python docs/video/capturas.py` (ver ese archivo). Se pueden grabar en pantalla con el celular o con el navegador en modo celular.
+Formato vertical de celular para la demo (390 × 844), con la voz del guion (`guion.md`). Las capturas `capturas/*.png` se generan con `python docs/video/capturas.py` (ver ese archivo) y **no se versionan** (`docs/video/.gitignore`): se regeneran antes de grabar para que coincidan con los pesos y la calibración del momento. Se pueden grabar en pantalla con el celular o con el navegador en modo celular.
 
 | Escena | Tiempo | Imagen | Texto en pantalla | Captura |
 |---|---|---|---|---|
