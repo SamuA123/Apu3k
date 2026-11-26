@@ -5,7 +5,7 @@ Asistente de heladas para **promotores agrarios de Áncash** (Cordillera Blanca 
 - **Video pitch:** [PENDIENTE: enlace]
 - **Integrantes:** [PENDIENTE]
 - **Reporte del producto:** [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md)
-- **Submission final que usa el producto:** [PENDIENTE: cuál de las 2 finales] · pesos `models/gfs_global_s01234.pt` (U-Net que corrige al GFS interpolado, ensamble de 5 semillas; Kaggle público 0.49324)
+- **Submission final que usa el producto:** la de `gfs_global_s01234` (Kaggle público 0.49324), generada por `train/submission_notebook.ipynb` con estos mismos pesos [PENDIENTE: confirmar que está marcada como una de las 2 finales] · pesos `models/gfs_global_s01234.pt` (U-Net que corrige al GFS interpolado, ensamble de 5 semillas; Kaggle público 0.49324)
 
 > Los umbrales y niveles de alerta están **pendientes de revisión agronómica**. Es un pronóstico: puede fallar.
 
@@ -28,7 +28,7 @@ Asistente de heladas para **promotores agrarios de Áncash** (Cordillera Blanca 
 
 Requiere Python 3.11 e internet para descargar el pronóstico.
 
-1. **Pesos:** `models/gfs_global_s01234.pt` (~31 MB) [PENDIENTE: subir el archivo final al repositorio]. Incluyen el relieve y las coordenadas de la grilla (permitido por los organizadores), así que **el producto no necesita descargar la data de Kaggle**.
+1. **Pesos:** `models/gfs_global_s01234.pt` (~31 MB). Incluyen el relieve y las coordenadas de la grilla (permitido por los organizadores), así que **el producto no necesita descargar la data de Kaggle**.
 2. *(Opcional)* Si existe `data/static.npz` de la [competencia](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026), la app lo usa en lugar del relieve de los pesos.
 3. **Instalar y ejecutar** (Windows):
 
@@ -63,7 +63,7 @@ Detalle del producto: [app/README.md](app/README.md).
      $env:QUICK = "1"
      ..\.venv\Scripts\jupyter nbconvert --to notebook --execute --output ejecutado.ipynb submission_notebook.ipynb
      ```
-3. Score: [PENDIENTE: score final y commit de la submission]. Leaderboard público de los pesos actuales: 0.49324.
+3. Score: leaderboard público **0.49324** (el privado se publica al cierre). Reproducibilidad comprobada: una corrida completa del notebook en GPU (RTX 3060, torch 2.14.1+cu126, ~20 min) generó un `submission.csv` y unos pesos **idénticos bit a bit** a los enviados.
 4. La validación temporal (4 cortes: abril, mayo, junio y lejano) está en `train/validacion.py`; los experimentos, en [docs/modelo.md](docs/modelo.md) y [docs/experimentos.md](docs/experimentos.md).
 
 El producto reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.0098 en RH, 0.0015 en T, 0.0042 en U y 0.0033 en V (`app/tests`, en CPU). Un solo entorno (`requirements.txt`, torch 2.14.1, la versión de entrenamiento) sirve para la app y el notebook. En Windows, PyPI instala la versión para CPU; para GPU local use `train/requirements_entrenamiento.txt` (CUDA 12.6).

@@ -3,7 +3,7 @@
 **Integrantes:** [PENDIENTE]
 **Producto:** se ejecuta en local, ver [README](README.md) (no necesita descargar la data de Kaggle)
 **Video pitch:** [PENDIENTE]
-**Submission final que usa el producto:** [PENDIENTE: cuál de las 2 finales] · pesos `models/gfs_global_s01234.pt`
+**Submission final que usa el producto:** la de `gfs_global_s01234` (Kaggle público 0.49324) [PENDIENTE: confirmar que está marcada como final] · pesos `models/gfs_global_s01234.pt`
 
 ---
 
