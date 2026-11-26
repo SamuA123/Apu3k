@@ -1,0 +1,5 @@
+[
+  {"id": "ej1", "nombre": "EJEMPLO 1 (zona alta)", "lat": -10.12, "lon": -77.28, "altura": 4050, "ejemplo": true},
+  {"id": "ej2", "nombre": "EJEMPLO 2 (ladera)", "lat": -9.72, "lon": -77.46, "altura": 3300, "ejemplo": true},
+  {"id": "ej3", "nombre": "EJEMPLO 3 (valle)", "lat": -9.28, "lon": -77.65, "altura": null, "ejemplo": true}
+]

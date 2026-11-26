@@ -1,0 +1,85 @@
+# Umbrales y textos de decisión.
+# TODOS ESTÁN PENDIENTES DE REVISIÓN AGRONÓMICA: son valores de partida para
+# probar el flujo, no recomendaciones validadas para ningún cultivo.
+revision_agronomica = "PENDIENTE"
+
+[noche]                       # hora de Lima
+inicio = 18
+fin = 8                       # del día siguiente
+
+[umbrales]
+t_proteger_c = 0.0            # temperatura a 2 m: en este valor o menos -> Proteger
+t_vigilar_c = 3.0             # en este valor o menos -> Vigilar
+viento_calma_ms = 2.0         # por debajo: aire calmado
+rocio_seco_c = 0.0            # punto de rocío en este valor o menos: aire seco
+brecha_escarcha_c = 2.0       # T menos punto de rocío, en este valor o menos: puede verse escarcha
+dif_altura_m = 150.0          # parcela frente a celda de 3 km: a partir de aquí se avisa
+
+[modelo]
+# El WRF de entrenamiento salta a las 00 UTC (19:00 en Lima), probablemente por el reinicio diario de sus
+# corridas: la T de cada celda cambia de -4.4 a +4.7 °C (p5/p95) y el viento cae a la mitad, y el
+# modelo lo reproduce. Para decidir, esa hora se reemplaza por el promedio de 23 y 01 UTC en las 4 variables.
+# Solo en el producto: la submission de Kaggle no cambia.
+corregir_00utc = true
+
+[datos]
+cache_horas = 3.0             # se reutiliza la descarga hasta esta antigüedad
+espera_api_s = 60.0           # después de esto se usa el respaldo, si existe
+pausa_tras_fallo_s = 600.0    # no se vuelve a llamar a la API hasta que pase este tiempo
+
+# Decisión con calibración por estaciones (si existe app/calibracion/calibracion_tmin.json).
+# PENDIENTE DE REVISIÓN AGRONÓMICA: son valores de partida, no recomendaciones validadas.
+[probabilidad]
+proteger_p_helada = 0.3       # Proteger si P(Tmin <= t_proteger_c) llega a este valor
+vigilar_p_helada = 0.1        # Vigilar si P(Tmin <= t_proteger_c) llega a este valor...
+vigilar_p_umbral = 0.5        # ...o si P(Tmin <= t_vigilar_c) llega a este
+intervalo = 0.8               # el rango "probable" contiene el 80 % central de la distribución
+max_km_confiable = 15.0       # celdas a menos de esto de una estación: se calibra y se muestra probabilidad.
+                              # Más lejos, la validación dejando una estación fuera muestra que no funciona.
+
+# Sin estación cercana (regla prudente, PENDIENTE DE REVISIÓN): T del modelo sin calibrar.
+# Proteger si llega a t_proteger_c; Vigilar si llega a t_vigilar_c o si la noche está entre las más frías
+# de esa celda (percentil de app/calibracion/referencia_tmin_modelo.json, del invierno de 2026).
+[lejos]
+percentil_vigilar = "p25"
+
+[mensaje]
+noches_adelante = 3           # noches de la vista "Próximas noches"
+
+# Plantillas del mensaje para WhatsApp. Campos: {fecha} {nombre} {horario} {minima} {descarga};
+# en minima: {tmin}; en minima_cal: {tmin} {bajo} {alto}. Sin porcentajes: el rango ya expresa la duda.
+[mensaje.es]
+encabezado = "Helada, noche del {fecha} (hora de Lima):"
+proteger = "- {nombre}: PROTEGER, {horario}. {minima}"
+vigilar = "- {nombre}: VIGILAR, {horario}. {minima}"
+sin_alerta = "- {nombre}: sin alerta. {minima}"
+sin_datos = "- {nombre}: faltan datos, no se puede descartar la helada."
+fuera = "- {nombre}: fuera de la zona que cubre el modelo."
+minima = "Mínima cerca de {tmin} °C."
+minima_cal = "Mínima esperada {tmin} °C, probable entre {bajo} y {alto} °C."
+minima_lejos = "Mínima del modelo {tmin} °C (sin estación cercana: puede desviarse varios grados)."
+pie = "Pronóstico GFS de Open-Meteo ({descarga}) con modelo de 3 km. Es un pronóstico, puede fallar."
+pie_cal = "Pronóstico GFS de Open-Meteo ({descarga}) con modelo de 3 km calibrado con estaciones. Es un pronóstico, puede fallar."
+
+# Versión en quechua: la completa el equipo con un hablante de Áncash. Mientras falte algún
+# campo, la app no ofrece este idioma. No usar traducción automática.
+[mensaje.qu]
+encabezado = ""
+proteger = ""
+vigilar = ""
+sin_alerta = ""
+sin_datos = ""
+fuera = ""
+minima = ""
+minima_cal = ""
+minima_lejos = ""
+pie = ""
+pie_cal = ""
+
+[textos]
+proteger = "Tenga lista la protección que usa en su zona antes de la hora de inicio."
+vigilar = "Vuelva a revisar antes de dormir y tenga la protección a la mano."
+sin_alerta = "El pronóstico no cruza los umbrales. Vuelva a revisar si cambia el tiempo."
+sin_datos = "Faltan horas del pronóstico: no se puede descartar la helada."
+fuera = "La parcela está fuera de la zona que cubre el modelo."
+sin_estacion = "Sin estación cercana (la más cercana, {estacion}, a {km} km): el modelo puede desviarse varios grados (hasta ±5 °C en esta zona). Úselo solo para comparar noches y zonas, no como valor exacto."
