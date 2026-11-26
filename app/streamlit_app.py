@@ -318,8 +318,12 @@ try:
     static = static_cargado(datos.STATIC.stat().st_mtime if datos.STATIC.exists() else None,
                             modelo.RUTA.stat().st_mtime if modelo.RUTA.exists() else None)
 except FileNotFoundError:
-    st.error("Descargue `static.npz` de la pestaña Data de la competencia en Kaggle y póngalo en la carpeta `data/` "
-             "(no hace falta si los pesos del modelo incluyen el relieve).", title="Falta data/static.npz")
+    if not modelo.pesos_legibles():
+        st.error(f"Los pesos `{ruta_pesos()}` están dañados o incompletos: vuelva a descargarlos (ver README).",
+                 title="Pesos del modelo dañados", icon=":material/error:")
+    else:   # pesos válidos pero sin la clave "static" (p. ej. pesos antiguos)
+        st.error("Estos pesos no incluyen el relieve. Descargue `static.npz` de la pestaña Data de la competencia en "
+                 "Kaggle y póngalo en la carpeta `data/`.", title="Falta data/static.npz")
     st.stop()
 
 CAL, motivo_cal = calibracion_cargada(cb.RUTA.stat().st_mtime if cb.RUTA.exists() else None)

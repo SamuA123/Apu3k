@@ -661,3 +661,33 @@ def test_app_sin_pesos_dice_que_faltan(monkeypatch, tmp_path):
     assert any(e.value.startswith("Falta `") and "gfs_global_s01234.pt" in e.value and "README" in e.value
                for e in at.error)
     assert not any("static.npz" in e.value for e in at.error)
+
+
+def test_app_pesos_danados_sin_static_no_pide_static(monkeypatch, tmp_path):
+    from streamlit.testing.v1 import AppTest
+    f = tmp_path / "gfs_global_s01234.pt"
+    f.write_bytes(b"pesos truncados")
+    monkeypatch.setattr(modelo, "RUTA", f)
+    monkeypatch.setattr(datos, "STATIC", tmp_path / "no_hay_static.npz")
+    at = AppTest.from_file(str(Path(modelo.__file__).with_name("streamlit_app.py")), default_timeout=60).run()
+    assert not at.exception
+    assert any("dañados" in e.value for e in at.error) and not any("static.npz" in e.value for e in at.error)
+
+
+def test_app_pesos_sin_relieve_pide_static(monkeypatch, tmp_path):
+    import torch
+    from streamlit.testing.v1 import AppTest
+    f = tmp_path / "antiguos.pt"
+    torch.save({"config": {}, "pesos": [], "norm": {}}, f)          # legibles, sin "static"
+    monkeypatch.setattr(modelo, "RUTA", f)
+    monkeypatch.setattr(datos, "STATIC", tmp_path / "no_hay_static.npz")
+    at = AppTest.from_file(str(Path(modelo.__file__).with_name("streamlit_app.py")), default_timeout=60).run()
+    assert not at.exception and any("static.npz" in e.value for e in at.error)
+
+
+def test_pesos_sin_redes_dan_error_claro(tmp_path):
+    import torch
+    f = tmp_path / "vacio.pt"
+    torch.save({"config": {}, "pesos": [], "norm": {}}, f)
+    with pytest.raises(modelo.ModeloNoDisponible, match="ninguna red"):
+        modelo.predecir(np.zeros((1, 3, 17, 13, 4), np.float32), ["2026070100"], STATIC, ruta=f)

@@ -55,7 +55,7 @@ Detalle del producto: [app/README.md](app/README.md).
 
 1. Baje toda la data de la [competencia](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) a `data/` (`train.npz`, `test.npz`, `static.npz`, `sample_submission.csv`). Se usa solo la data oficial.
 2. Ejecute de principio a fin `train/submission_notebook.ipynb`. Entrena `gfs_global` (la U-Net que corrige al GFS interpolado) con todo el train y las semillas 0 a 4, en modo determinista (`torch.use_deterministic_algorithms`), y promedia las 5 redes. Escribe `train/submission.csv` (en la carpeta desde donde se ejecuta el notebook) y `models/gfs_global_s01234.pt`, los mismos pesos que carga la app.
-   - Con GPU: unos 11 minutos en una RTX 3060 (medido por el equipo). En Kaggle o Colab, active la GPU.
+   - Con GPU: ~20 minutos en una RTX 3060 (5 semillas, modo determinista; medido por el equipo). En Kaggle o Colab, active la GPU.
    - Prueba rápida en CPU: con la variable `QUICK=1` (1 semilla, 2 épocas) tarda ~3 minutos y escribe `train/submission_quick.csv` y `models/gfs_global_s0_quick.pt`:
 
      ```powershell

@@ -33,8 +33,9 @@ class GFS:
     error: str = ""
 
 
-def cargar_static(ruta=STATIC, pesos=None):
+def cargar_static(ruta=None, pesos=None):
     """data/static.npz; si no está, el DEM y las coordenadas guardados dentro de los pesos (si los traen)."""
+    ruta = ruta or STATIC
     if Path(ruta).exists():
         with np.load(ruta) as d:
             return {k: d[k] for k in d.files}

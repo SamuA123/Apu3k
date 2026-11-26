@@ -51,6 +51,8 @@ def _cargado(static, ruta=None):
             except Exception as e:  # archivo dañado o arquitectura distinta a train/red.py
                 raise ModeloNoDisponible(f"Los pesos de {ruta.name} están dañados o no coinciden con train/red.py "
                                          f"({type(e).__name__})") from e
+            if not redes:
+                raise ModeloNoDisponible(f"Los pesos de {ruta.name} no contienen ninguna red")
             _cache.clear()
             _cache[clave] = (red, redes, norm, config)
         return _cache[clave]
@@ -75,6 +77,18 @@ def static_de_pesos(ruta=None):
         return None
     out = {k: np.asarray(s[k].numpy() if hasattr(s[k], "numpy") else s[k]) for k in CLAVES_STATIC}
     return out if out["dem"].shape == (70, 35) else None
+
+
+def pesos_legibles(ruta=None) -> bool:
+    """True si el archivo de pesos existe y se puede leer (aunque no traiga el relieve)."""
+    ruta = Path(ruta or RUTA)
+    if not ruta.exists():
+        return False
+    import torch
+    try:
+        return isinstance(torch.load(ruta, map_location="cpu", weights_only=True), dict)
+    except Exception:
+        return False
 
 
 def lags(static, ruta=None):

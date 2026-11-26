@@ -8,6 +8,10 @@ data/*
 gfs_cache.npz
 salidas/
 
+# Lo que deja la prueba rápida del notebook (QUICK=1)
+models/*_quick.pt
+train/ejecutado.ipynb
+
 # Python
 __pycache__/
 *.pyc
