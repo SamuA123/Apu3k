@@ -63,7 +63,7 @@ junio pasa de 0.359 a 0.372, y de 3 a 5, a 0.374. Más allá la ganancia es meno
 **8. ¿Calibrar con estaciones no es trampa?**
 No. Las bases permiten integrar cualquier dato alrededor del núcleo del producto, y el núcleo sigue siendo nuestro modelo
 de Kaggle alimentado con el GFS. Las observaciones solo corrigen la salida en el producto: nunca entrenan la red ni tocan
-la submission. Así lo consultamos con los organizadores. Sin el modelo no hay mapa de 3 km que calibrar.
+la submission. Está permitido según la respuesta de la organización al equipo (25/11/2026). Sin el modelo no hay mapa de 3 km que calibrar.
 Además, el modelo calibrado da 16 falsas alarmas frente a 79 del GFS calibrado de la misma forma.
 *Fuente: Bases, regla 7d; docs/calibracion.md.*
 
