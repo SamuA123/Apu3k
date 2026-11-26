@@ -27,7 +27,7 @@ def firma(tva, ttr):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--control", default=str(RAIZ.parent / "Apu3k-control" / "salidas"))
+    ap.add_argument("--control", default=str(RAIZ / "salidas"), help="carpeta con las predicciones de control")
     ap.add_argument("--unet", default="unet_global")
     ap.add_argument("--semillas", nargs="+", type=int, default=[0, 1, 2])
     a = ap.parse_args()
