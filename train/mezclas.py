@@ -17,7 +17,8 @@ import validacion as V
 from validacion import VARS, climatologia, horas, rmse
 from unet import CONFIGS, modelo
 
-SAL = Path(__file__).resolve().parent.parent / "salidas"
+import os
+SAL = Path(os.environ.get("APU3K_SALIDAS", Path(__file__).resolve().parent.parent / "salidas"))
 
 
 def rango(s):
@@ -37,8 +38,8 @@ if __name__ == "__main__":
     ts = pd.to_datetime(t, format="%Y%m%d%H")
     filas = []
     for corte in a.cortes:
-        ini, fin = V.CORTES[corte]
-        mtr = np.asarray(ts < pd.to_datetime(ini, format="%Y%m%d%H") - pd.Timedelta(hours=24))
+        ini, fin, *fin_tr = V.CORTES[corte]
+        mtr = np.asarray(ts < pd.to_datetime(fin_tr[0] if fin_tr else ini, format="%Y%m%d%H") - pd.Timedelta(hours=24))
         mva = (t >= ini) & (t <= fin) & (horas(t) % 3 == 0)
         f = f"{zlib.crc32((''.join(t[mva]) + str(mtr.sum())).encode()):08x}"
         ref = rmse(climatologia(Y[mtr], t[mtr])[horas(t[mva])], Y[mva])

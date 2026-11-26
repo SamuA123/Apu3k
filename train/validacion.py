@@ -12,7 +12,8 @@ import numpy as np
 import pandas as pd
 import torch, torch.nn as nn, torch.nn.functional as F
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+import os
+DATA = Path(os.environ.get("APU3K_DATA", Path(__file__).resolve().parent.parent / "data"))
 VARS = ["RH", "T", "U", "V"]
 DIV_KAGGLE = np.array([25.360, 2.0652, 2.6776, 2.0876])
 CORTES = {"abril": ("2024041000", "2024042323"),
@@ -39,6 +40,8 @@ def ventanas(X, t, lags=(2, 1, 0)):
     out = np.empty((len(X), len(lags)) + X.shape[1:], np.float32)
     for i, k in enumerate(ts):
         for j, lag in enumerate(lags):
+            if lag == "ini":  # GFS de las 00 UTC del mismo día (inicio de la corrida diaria del WRF)
+                lag = int((k - k.normalize()) / pd.Timedelta(hours=1))
             paso = -1 if lag >= 0 else 1
             out[i, j] = X[next(pos[k - pd.Timedelta(hours=q)] for q in range(lag, paso, paso)
                                if k - pd.Timedelta(hours=q) in pos)]
