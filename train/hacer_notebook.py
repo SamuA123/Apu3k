@@ -199,6 +199,8 @@ def main():
     celdas = list(CELDAS)
     for i, s in zip([i for i, c in enumerate(celdas) if c is None], [val, red, unet]):
         celdas[i] = code(s)
+    for i, c in enumerate(celdas):  # nbformat 4.5 exige un id por celda (estable, sin uuid)
+        c["id"] = f"celda-{i:02d}"
     nb = {"cells": celdas, "nbformat": 4, "nbformat_minor": 5,
           "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                        "language_info": {"name": "python"}}}
