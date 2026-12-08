@@ -20,6 +20,10 @@ En Linux o macOS use `.venv/bin/python`. Para abrirlo en un celular de la misma 
 
 Pruebas: `.venv\Scripts\python -m pytest app/tests -q`
 
+API JSON para la app móvil (misma decisión y mismo mensaje que la app; solo biblioteca estándar):
+`.venv\Scripts\python app/api_alerta.py --host 0.0.0.0` (puerto 8502; `--demo-offline` sin internet).
+Rutas: `/api/alerta?lugar=<id, nombre o lat,lon>`, `/api/lugares`, `/salud`. Sin contraseña: solo en redes de confianza.
+
 ## Cómo decide
 
 GFS de Open-Meteo → ventanas t-2…t → `modelo.predecir` (3 km) → celda de cada parcela → nivel por hora.

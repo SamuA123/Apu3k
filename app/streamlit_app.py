@@ -193,16 +193,7 @@ def mapa_minima(Y, times, claves, static, parcelas, cfg, cal=None):
 
 
 def notas_estado(cfg, modo, gfs, calibrado):
-    notas = [] if calibrado else ["Sin calibrar con estaciones: la mínima puede estar varios grados desviada."]
-    if cfg["revision_agronomica"] == "PENDIENTE":
-        notas.append("Umbrales pendientes de revisión agronómica.")
-    if modo == PASADA:
-        notas.append("Noche pasada, solo de demostración.")
-        if gfs.origen == "sin_red":
-            notas.append("Sin conexión: datos guardados del caso.")
-    elif gfs.origen == "respaldo":
-        notas.append("Con datos de respaldo: el pronóstico no es el más reciente.")
-    return notas
+    return nu.notas_estado(cfg, modo == PASADA, gfs.origen, calibrado)
 
 
 def compartir(resultados, fecha, cfg, descarga, notas, calibrado):
