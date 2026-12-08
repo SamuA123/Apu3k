@@ -215,14 +215,30 @@ def compartir(resultados, fecha, cfg, descarga, notas, calibrado):
 
 def escuchar(texto, alto=56):
     """Botón «Escuchar resumen»: lee en voz alta el mismo texto con la voz del navegador (es-PE), sin servicios
-    externos ni claves. Si el teléfono no tiene voz en español, el texto escrito sigue visible."""
+    externos ni claves. Dentro de la APK usa la voz nativa de Android (puente `SierraClaraVoz`). Si el teléfono no tiene voz en español, el texto escrito sigue visible."""
     dato = json.dumps(nu.texto_para_voz(texto)).replace("</", "<\\/")
     components.html(f"""
 <button id="b" style="width:100%;padding:12px;font-size:17px;border-radius:10px;border:1px solid #9ab;
  background:#eef5fb;color:#123;cursor:pointer">&#128264; Escuchar resumen</button>
 <script>
 const t = {dato}, b = document.getElementById("b");
+function puente() {{
+  // App Android de Sierra Clara: el WebView no tiene speechSynthesis; la APK expone su voz nativa.
+  for (const w of [window, window.parent, window.top]) {{
+    try {{ if (w && w.SierraClaraVoz) return w.SierraClaraVoz; }} catch (e) {{ }}
+  }}
+  return null;
+}}
 b.onclick = () => {{
+  const nativo = puente();
+  if (nativo) {{
+    try {{
+      if (nativo.hablando()) {{ nativo.callar(); b.innerHTML = "&#128264; Escuchar resumen"; return; }}
+      nativo.hablar(t);
+      b.innerHTML = "&#128264; Volver a escuchar";
+      return;
+    }} catch (e) {{ }}
+  }}
   const s = window.speechSynthesis;
   if (!s) {{ b.textContent = "Este navegador no puede leer en voz alta"; return; }}
   if (s.speaking) {{ s.cancel(); b.innerHTML = "&#128264; Escuchar resumen"; return; }}

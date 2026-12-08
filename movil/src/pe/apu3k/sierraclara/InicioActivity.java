@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -20,14 +19,13 @@ import java.util.Locale;
 
 /** Pantalla de inicio: una tarjeta grande con color, ícono y palabras simples, y tres botones (Escuchar, WhatsApp,
  *  Actualizar). Sin señal muestra el último dato guardado y lo dice. */
-public class InicioActivity extends Activity implements TextToSpeech.OnInitListener {
+public class InicioActivity extends Activity {
     private String noche = Alerta.HOY;
     private JSONObject actual;
     private boolean deCache, cargando, fallo;
     private long ts;
     private String lugarMostrado;
-    private TextToSpeech tts;
-    private boolean vozLista;
+    private Voz voz;
     private LinearLayout col;
 
     @Override
@@ -41,7 +39,7 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
         Marca.barra(this);
         Alerta.canal(this);
         Alerta.programar(this);
-        tts = new TextToSpeech(this, this);
+        voz = new Voz(this);
         col = Ui.columna(this);
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
@@ -67,21 +65,8 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
 
     @Override
     protected void onDestroy() {
-        if (tts != null) tts.shutdown();
+        if (voz != null) voz.liberar();
         super.onDestroy();
-    }
-
-    @Override
-    public void onInit(int estado) {
-        if (estado != TextToSpeech.SUCCESS) return;
-        for (Locale l : new Locale[]{new Locale("es", "PE"), new Locale("es", "US"), new Locale("es", "ES"), new Locale("es")}) {
-            int r = tts.setLanguage(l);
-            if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) {
-                vozLista = true;
-                break;
-            }
-        }
-        tts.setSpeechRate(0.9f);
     }
 
     // --- Datos -------------------------------------------------------------------------------------
@@ -262,15 +247,15 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
     }
 
     private void escuchar() {
-        if (tts == null || !vozLista) {
+        if (voz == null || !voz.lista()) {
             Toast.makeText(this, "Este celular no tiene voz en español. Lea la pantalla.", Toast.LENGTH_LONG).show();
             return;
         }
-        if (tts.isSpeaking()) {
-            tts.stop();
+        if (voz.hablando()) {
+            voz.callar();
             return;
         }
-        tts.speak(paraLeer(), TextToSpeech.QUEUE_FLUSH, null, "sierra");
+        voz.hablar(paraLeer());
     }
 
     private void enviar() {
