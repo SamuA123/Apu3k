@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hiela: copo grande sobre un brote (proteger el cultivo). Set propio de Sierra Clara: trazo redondeado de 2 dp, blanco; se tiñe en código. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="M12,1.7999999999999998 L12,11.8 M7.67,4.30 L16.33,9.30 M7.67,9.30 L16.33,4.30" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="M9.6,2.8 L12,4.2 L14.4,2.8 M9.6,10.8 L12,9.4 L14.4,10.8" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="M12,22 V14.5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,19.2 C8.8,19.2 7.2,17.6 7.2,15.4 C9.9,15.4 12,16.9 12,19.2 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,17.8 C15.2,17.8 16.8,16.2 16.8,14 C14.1,14 12,15.5 12,17.8 Z" />
+</vector>

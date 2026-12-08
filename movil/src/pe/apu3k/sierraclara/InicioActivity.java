@@ -148,13 +148,13 @@ public class InicioActivity extends Activity {
         if (actual != null) {
             int fondo = Simple.fondo(actual), letra = Simple.letra(actual);
             tarjeta.setBackground(Marca.tarjeta(this, fondo, Simple.ROJO.equals(Simple.color(actual))));
-            tarjeta.addView(centrado(Simple.icono(actual), 64, true, letra));
+            tarjeta.addView(iconoTarjeta(Simple.icono(actual), letra));
             tarjeta.addView(centrado(Simple.titulo(actual, manana), 40, true, letra));
             tarjeta.addView(centrado(Simple.consejo(actual), 28, false, letra));
             tarjeta.setContentDescription(Simple.titulo(actual, manana) + ". " + Simple.consejo(actual));
         } else {
             tarjeta.setBackground(Marca.tarjeta(this, 0xFF546E7A, false));
-            tarjeta.addView(centrado(cargando ? "…" : "?", 64, true, 0xFFFFFFFF));
+            tarjeta.addView(iconoTarjeta(R.drawable.ic_estado_sin_datos, 0xFFFFFFFF));
             tarjeta.addView(centrado(cargando ? "Buscando el pronóstico" : "SIN DATOS", 34, true, 0xFFFFFFFF));
             if (!cargando) tarjeta.addView(centrado("No hay señal. Toque «Actualizar» cuando tenga señal.", 22,
                     false, 0xFFFFFFFF));
@@ -182,24 +182,24 @@ public class InicioActivity extends Activity {
         }
         if (cargando) col.addView(Ui.texto(this, "Actualizando…", 20, false));
 
-        Button escuchar = Ui.boton(this, "🔊  Escuchar", 72, Ui.TINTA, 0xFFFFFFFF, 24);
+        Button escuchar = Ui.boton(this, R.drawable.ic_escuchar, "Escuchar", 72, Ui.TINTA, 0xFFFFFFFF, 24);
         escuchar.setOnClickListener(v -> escuchar());
         col.addView(escuchar);
-        Button enviar = Ui.boton(this, "📤  Enviar por WhatsApp", 72, Marca.PUNA, 0xFFFFFFFF, 24);
+        Button enviar = Ui.boton(this, R.drawable.ic_compartir, "Enviar por WhatsApp", 72, Marca.PUNA, 0xFFFFFFFF, 24);
         enviar.setOnClickListener(v -> enviar());
         col.addView(enviar);
-        Button act = Ui.boton(this, "🔄  Actualizar", 72, Ui.SUAVE, Ui.TINTA, 24);
+        Button act = Ui.boton(this, R.drawable.ic_actualizar, "Actualizar", 72, Ui.SUAVE, Ui.TINTA, 24);
         act.setEnabled(!cargando);
         act.setOnClickListener(v -> actualizar());
         col.addView(act);
 
-        Button pueblo = Ui.boton(this, "📍  Cambiar pueblo", 64, Ui.FONDO, Ui.TINTA, 22);
+        Button pueblo = Ui.boton(this, R.drawable.ic_pin, "Cambiar pueblo", 64, Ui.FONDO, Ui.TINTA, 22);
         pueblo.setOnClickListener(v -> startActivity(new Intent(this, PuebloActivity.class)));
         col.addView(pueblo);
-        Button mas = Ui.boton(this, "Ver más detalles (mapa y horas)", 64, Ui.FONDO, Ui.TINTA, 20);
+        Button mas = Ui.boton(this, R.drawable.ic_mapa, "Ver más detalles (mapa y horas)", 64, Ui.FONDO, Ui.TINTA, 20);
         mas.setOnClickListener(v -> startActivity(new Intent(this, WebActivity.class)));
         col.addView(mas);
-        Button opciones = Ui.boton(this, "Opciones", 56, Ui.FONDO, 0xFF546E7A, 18);
+        Button opciones = Ui.boton(this, R.drawable.ic_opciones, "Opciones", 56, Ui.FONDO, 0xFF546E7A, 18);
         opciones.setBackground(null);
         opciones.setOnClickListener(v -> startActivity(new Intent(this, AjustesActivity.class)));
         col.addView(opciones);
@@ -214,6 +214,16 @@ public class InicioActivity extends Activity {
         b.setLayoutParams(lp);
         b.setOnClickListener(v -> cambiarNoche(valor));
         return b;
+    }
+
+    private android.widget.ImageView iconoTarjeta(int res, int color) {
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setImageDrawable(Ui.icono(this, res, color, 96));
+        iv.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        iv.setLayoutParams(lp);
+        return iv;
     }
 
     private TextView centrado(String s, int sp, boolean negrita, int color) {

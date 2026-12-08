@@ -66,6 +66,25 @@ final class Ui {
         return b;
     }
 
+    /** Ícono del set propio (vector blanco) teñido de `color`, de `dp` de lado. */
+    static android.graphics.drawable.Drawable icono(Context c, int res, int color, int dp) {
+        android.graphics.drawable.Drawable d = c.getDrawable(res).mutate();
+        d.setTint(color);
+        int n = dp(c, dp);
+        d.setBounds(0, 0, n, n);
+        return d;
+    }
+
+    /** Botón grande con el ícono a la izquierda del texto (mismo color que el texto). */
+    static Button boton(Context c, int res, String s, int altoDp, int fondo, int letra, int sp) {
+        Button b = boton(c, s, altoDp, fondo, letra, sp);
+        b.setCompoundDrawablesRelative(icono(c, res, letra, 30), null, null, null);
+        b.setCompoundDrawablePadding(dp(c, 14));
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setPaddingRelative(dp(c, 22), dp(c, 12), dp(c, 16), dp(c, 12));
+        return b;
+    }
+
     static Button boton(Context c, String s) {
         return boton(c, s, 64, TINTA, FONDO, 20);
     }

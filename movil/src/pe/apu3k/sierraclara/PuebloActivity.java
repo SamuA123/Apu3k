@@ -49,8 +49,8 @@ public class PuebloActivity extends Activity {
         String actual = Alerta.get(this, Alerta.LUGAR);
         boolean yaEligio = Alerta.prefs(this).getBoolean(Alerta.ELEGIDO, false);
         boolean esChacra = yaEligio && Alerta.esCoordenada(actual);
-        Button ubicacion = Ui.boton(this, (esChacra ? "✔  " : "") + "📍  Usar mi ubicación (estoy en mi chacra)", 80,
-                Marca.PUNA, 0xFFFFFFFF, 24);
+        Button ubicacion = Ui.boton(this, esChacra ? R.drawable.ic_check : R.drawable.ic_pin,
+                "Usar mi ubicación (estoy en mi chacra)", 80, Marca.PUNA, 0xFFFFFFFF, 24);
         ubicacion.setOnClickListener(v -> usarUbicacion());
         col.addView(ubicacion);
         estado = Ui.texto(this, "", 20, true);
@@ -59,8 +59,8 @@ public class PuebloActivity extends Activity {
         col.addView(Ui.texto(this, "O toque el nombre de su pueblo:", 22, false));
         for (String[] p : Simple.PUEBLOS) {
             boolean este = yaEligio && p[0].equals(actual);
-            Button bt = Ui.boton(this, (este ? "✔  " : "") + p[1], 72, este ? Ui.TINTA : Ui.SUAVE,
-                    este ? 0xFFFFFFFF : Ui.TINTA, 24);
+            Button bt = Ui.boton(this, este ? R.drawable.ic_check : R.drawable.ic_pin, p[1], 72,
+                    este ? Ui.TINTA : Ui.SUAVE, este ? 0xFFFFFFFF : Ui.TINTA, 24);
             bt.setOnClickListener(v -> guardar(p[0], p[1]));
             col.addView(bt);
         }
