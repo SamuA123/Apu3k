@@ -1,9 +1,11 @@
 # Reporte del producto · Apu3k
 
-**Integrantes:** [PENDIENTE]
+**Integrantes:** Samuel Araujo (líder), Ariana G, Giselle Swayne, Hanna Marca
 **Producto:** se ejecuta en local, ver [README](README.md) (no necesita descargar la data de Kaggle)
 **Video pitch:** [PENDIENTE]
-**Submission final que usa el producto:** la de `gfs_global_s01234` (Kaggle público 0.49324) [PENDIENTE: confirmar que está marcada como final] · pesos `models/gfs_global_s01234.pt`
+**Submission final que usa el producto:** la de `gfs_global_s01234` (Kaggle público 0.49324) · pesos `models/gfs_global_s01234.pt`. Las 2 finales: `gfs_global` x5 (0.49324, la del producto) y `gfs_global` x10 (0.49522).
+
+**Producto en línea:** app web https://sierraclara.45-66-136-7.sslip.io · app Android (APK) https://sierraclara.45-66-136-7.sslip.io/descargar/sierra-clara.apk · API de alertas `/api/alerta?lugar=recuay`
 
 ---
 
