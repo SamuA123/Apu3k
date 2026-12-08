@@ -109,6 +109,28 @@ Antes: unet_global_s01234 (calibración 1.1); después: gfs_global_s01234 (calib
 | U-Net · LOSO · calibrada | 1349 | 1349 | 3.63 | 3.6 | 158/8/165/150 | 158/20/164/138 | -0.187 | -0.171 |
 | GFS interpolado · LOYO · calibrada | 1349 | 1349 | 2.11 | 2.11 | 158/124/79/34 | 158/124/79/34 | 0.486 | 0.486 |
 
+## Prueba con boletines no usados al calibrar (21 jul 2025 y 6–8 ago 2024)
+Script: `docs/validacion_boletines.py`. Figura: [figuras/5_boletines_nuevos.png](figuras/5_boletines_nuevos.png).
+Se usó la misma cadena que la app: GFS histórico de Open-Meteo, gfs_global_s01234, corrección de 00 UTC, Tmin de 07:00 a 07:00 y la calibración 1.2. Se marca como helada detectada una noche con P(Tmin ≤ 0) ≥ 0.3, que es el nivel "Proteger" de la app.
+- **Noche del 20 al 21 jul 2025:** boletín DZ04 N° 138. Ese PDF no estaba entre las 1349 noches de la calibración, así que es una noche nueva para las 9 estaciones con dato. "Con su estación" usa el sesgo y la σ del JSON en su celda. "Sin su estación" usa el sesgo de la validación que deja esa estación fuera: equivale a una parcela situada a d km de la estación calibrada más cercana.
+- **Noches 6–8 ago 2024:** ya estaban en la calibración. Por eso se usan las filas que dejan fuera el año 2024 o la estación (validación cruzada).
+
+| caso | n | sesgo °C | MAE °C | heladas obs. | detectadas | falsas alarmas |
+|---|---|---|---|---|---|---|
+| 21 jul 2025, GFS interpolado (sin calibrar) | 9 | −0.84 | 3.75 | 2 | — | — |
+| 21 jul 2025, modelo sin calibrar | 9 | +1.72 | 4.01 | 2 | — | — |
+| 21 jul 2025, calibrado con su estación | 9 | +0.78 | **1.81** | 2 | 1 | 0 |
+| 21 jul 2025, sin su estación, d ≤ 15 km | 4 | +3.42 | 3.42 | 2 | 1 | 0 |
+| 21 jul 2025, sin su estación, d > 15 km | 5 | −3.83 | 4.34 | 0 | 0 | 3 |
+| 6–8 ago 2024, dejando 2024 fuera | 21 | +1.27 | **2.20** | 4 | 4 | 1 |
+| 6–8 ago 2024, sin su estación, d ≤ 15 km | 8 | +3.37 | 3.37 | 4 | 4 | 0 |
+| 6–8 ago 2024, sin su estación, d > 15 km | 13 | −1.99 | 4.00 | 0 | 0 | 5 |
+
+- **21 jul 2025:** la calibración baja el MAE de 4.0 a 1.8 °C. Detecta la helada de Pachacoto (−3.4 °C observado; P = 0.71). La de Recuay (−1.8 °C; P = 0.19) queda en "Vigilar", no en "Proteger".
+- **Informe nacional de heladas de agosto 2024:** Recuay tuvo 6 días con helada y su mínima fue −2.8 °C el 7/08. Con el sesgo estimado sin 2024, el modelo ubica la noche más fría del mes en el 7/08, pero con Tcal = +0.1 °C. Ninguna noche queda en Tcal ≤ 0, aunque la suma de las probabilidades da 8.0 días esperados frente a los 6 observados. La temperatura central es alta en las noches más frías; la probabilidad compensa ese sesgo.
+- **Coincide con lo anterior:** cerca de una estación, sin la propia (d ≤ 15 km), se detectan las heladas, pero con un sesgo cálido de unos +3.4 °C. Más lejos, el error se invierte y aparecen falsas alarmas. Son pocas noches (9 + 21), así que estas cifras ilustran el comportamiento, no lo miden.
+- **Nota de datos:** el boletín DZ04 del 03/07/2025 tiene impresa la fecha 02/07/2025, así que validar_obs.py lo descarta como duplicado del 02/07 (se queda el primero, que es el correcto). En la calibración 1.2 solo falta esa noche; no hay valores mal fechados.
+
 ## Conclusión
 - **Donde hay estación** (LOYO: el sesgo se estima con otros años y se aplica a uno nuevo), la U-Net calibrada
   es útil y algo mejor que el GFS calibrado: menor MAE, menos falsas alarmas de helada y mejor Brier (ver tablas).

@@ -691,3 +691,31 @@ def test_pesos_sin_redes_dan_error_claro(tmp_path):
     torch.save({"config": {}, "pesos": [], "norm": {}}, f)
     with pytest.raises(modelo.ModeloNoDisponible, match="ninguna red"):
         modelo.predecir(np.zeros((1, 3, 17, 13, 4), np.float32), ["2026070100"], STATIC, ruta=f)
+
+
+# --- Sierra Clara: comparar pueblos y texto para voz
+def test_km_h_desde_u_v():
+    assert nu.km_h(3.0, 4.0) == pytest.approx(18.0)
+
+
+def test_comparar_dos_lugares_traza_la_salida_del_modelo():
+    claves = noche()
+    Y = Y_fija(len(claves), t=5.0, rh=60.0, u=3.0, v=4.0)
+    Y[:, 40:, :, 1] = 273.15 - 1.0                       # zona alta más fría
+    a, b = parcela(nombre="Valle", lat=WLAT[10]), parcela(nombre="Alta", lat=WLAT[50])
+    c = nu.comparar(a, b, Y, claves, STATIC, claves[10])
+    va, vb = c["lugares"]
+    assert va["t"] == pytest.approx(5.0) and vb["t"] == pytest.approx(-1.0)
+    assert va["viento"] == pytest.approx(18.0) and va["rh"] == pytest.approx(60.0)
+    assert c["diferencia"] == pytest.approx(6.0) and c["hora"] == nu.a_lima(claves[10])
+    txt = nu.texto_comparacion(c)
+    assert "Valle: 5.0 °C, viento de 18 km/h" in txt and "más frío en Alta" in txt
+    assert f"{c['hora']:%H}:00 (hora de Perú)" in txt
+    assert nu.comparar(a, b, Y, claves, STATIC, "2030010100") is None
+    fuera = nu.comparar(a, parcela(nombre="Lejos", lat=0.0), Y, claves, STATIC, claves[0])
+    assert fuera["diferencia"] is None and "fuera de la zona" in nu.texto_comparacion(fuera)
+
+
+def test_texto_para_voz_sin_simbolos():
+    v = nu.texto_para_voz("*Alta*: -1.5 °C · viento 8 km/h, humedad 60 %")
+    assert v == "Alta : -1,5 grados viento 8 kilómetros por hora, humedad 60 por ciento"

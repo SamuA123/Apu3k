@@ -4,6 +4,7 @@ from __future__ import annotations
 import tomllib
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+import re
 from pathlib import Path
 
 import numpy as np
@@ -420,3 +421,58 @@ def mensaje(resultados, fecha, plantillas, descarga, notas=(), calibrado=False) 
 
 def noches(desde_fecha: date, n: int) -> list[date]:
     return [desde_fecha + timedelta(days=k) for k in range(n)]
+
+
+# --- Comparar dos pueblos (vista "Comparar") -------------------------------
+def km_h(u, v) -> float:
+    """Velocidad del viento en km/h a partir de U y V en m/s: 3,6 · √(U² + V²)."""
+    return float(3.6 * np.hypot(u, v))
+
+
+def comparar(pa, pb, Y, times, static, clave):
+    """Valores del modelo (sin calibrar) de dos lugares a la misma hora UTC `clave`.
+    Devuelve None si la hora no está; un lugar fuera de la rejilla queda con valores None."""
+    pos = {k: i for i, k in enumerate(np.asarray(times).astype(str))}
+    if clave not in pos:
+        return None
+    out = {"clave": clave, "hora": a_lima(clave), "lugares": []}
+    for p in (pa, pb):
+        c = celda(p["lat"], p["lon"], static["wrf_lats"], static["wrf_lons"])
+        d = {"nombre": p["nombre"], "celda": c, "t": None, "rh": None, "viento": None}
+        if c is not None:
+            rh, t, u, v = (float(Y[pos[clave], c[0], c[1], k]) for k in range(4))
+            d.update(t=t - 273.15, rh=float(np.clip(rh, 0, 100)), viento=km_h(u, v),
+                     altura=float(static["dem"][c]))
+        out["lugares"].append(d)
+    a, b = out["lugares"]
+    out["diferencia"] = None if a["t"] is None or b["t"] is None else abs(a["t"] - b["t"])
+    return out
+
+
+def texto_comparacion(c) -> str:
+    """Frase para compartir; cada número sale de la salida del modelo (T − 273,15; hora UTC−5)."""
+    h = c["hora"]
+    partes = []
+    for d in c["lugares"]:
+        if d["t"] is None:
+            partes.append(f"{d['nombre']}: fuera de la zona del modelo")
+        else:
+            partes.append(f"{d['nombre']}: {texto_t(d['t'])} °C, viento de {d['viento']:.0f} km/h, "
+                          f"humedad {d['rh']:.0f} %")
+    out = [f"El {texto_dia(h)}, a las {h.hour:02d}:00 (hora de Perú), el modelo de 3 km estima:", *partes]
+    if c["diferencia"] is not None:
+        a, b = c["lugares"]
+        frio = a if a["t"] < b["t"] else b
+        out.append(f"Diferencia estimada: {texto_t(c['diferencia'])} °C"
+                   + ("." if c["diferencia"] < 0.05 else f"; más frío en {frio['nombre']}."))
+    out.append("Modelo Apu3k sin calibrar con estaciones (GFS de Open-Meteo).")
+    return "\n".join(out)
+
+
+def texto_para_voz(texto: str) -> str:
+    """El mismo texto, sin símbolos que el lector de voz pronuncia mal."""
+    t = texto.replace("°C", " grados").replace("km/h", " kilómetros por hora").replace("%", " por ciento")
+    for s in ("*", "_", "`", "·"):
+        t = t.replace(s, " ")
+    t = re.sub(r"(\d)\.(\d)", r"\1,\2", t)
+    return " ".join(t.split())
