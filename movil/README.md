@@ -1,7 +1,7 @@
 # Sierra Clara para Android
 
-APK que abre la app Streamlit de Sierra Clara a pantalla completa y avisa cada día por notificación con la alerta de
-helada de su comunidad.
+App para personas de la sierra con poca costumbre tecnológica: dice en grande y con palabras simples si esta noche
+hiela en su pueblo, lo lee en voz alta y avisa cada tarde por notificación. El detalle (mapa y horas) abre la app web.
 
 - **Primer uso:** «¿Dónde está su chacra?», con los 13 pueblos en botones grandes (un toque). Después pide el
   permiso de avisos con una frase clara.
@@ -16,8 +16,8 @@ helada de su comunidad.
   `hora_palabras`, `probabilidad_palabras`, `dia_palabras`, `color`). Si no vienen, los calcula con las mismas reglas.
 - **Sin señal:** muestra el último dato guardado de esa noche con la franja «Dato guardado de hoy 5:30 p. m. — sin
   señal». Si tiene más de 12 h, avisa que es un dato antiguo.
-- **Ver más detalles (mapa y horas):** la app Streamlit en un WebView (por defecto `http://192.168.18.87:8501`).
-- **Opciones** (abajo y en el menú): dirección de la app, dirección de la API (`http://192.168.18.87:8502`), hora del
+- **Ver más detalles (mapa y horas):** la app Streamlit en un WebView (por defecto https://sierraclara.45-66-136-7.sslip.io).
+- **Opciones** (abajo y en el menú): dirección de la app, dirección de la API (por defecto el mismo https://sierraclara.45-66-136-7.sslip.io), hora del
   aviso diario (17:30, Lima) y «Probar notificación», con un ejemplo marcado como tal. El pueblo se cambia con el
   botón visible «Cambiar pueblo».
 - **Aviso diario:** a la hora elegida consulta `GET {API}/api/alerta?lugar=<id>&noche=hoy` y notifica con palabras
@@ -27,6 +27,24 @@ helada de su comunidad.
   40 sp y los botones miden 64–72 dp.
 - **Sin dependencias:** Java y el framework de Android, sin AndroidX ni Gradle. Mínimo Android 8.0 (API 26). En
   Android 13 o más pide el permiso de notificaciones.
+
+## Descargar e instalar
+
+- APK: https://sierraclara.45-66-136-7.sslip.io/descargar/sierra-clara.apk
+- App web (la misma de «Ver más detalles»): https://sierraclara.45-66-136-7.sslip.io
+
+1. En el celular Android, abra https://sierraclara.45-66-136-7.sslip.io/descargar/sierra-clara.apk y descargue el archivo.
+2. Ábralo desde las notificaciones o desde **Archivos → Descargas**.
+3. Si Android avisa que no puede instalar apps de origen desconocido, toque **Configuración** y active
+   **Permitir de esta fuente** para el navegador o la app de Archivos. Vuelva atrás y toque **Instalar**.
+4. Abra **Sierra Clara**, elija su pueblo y toque **Permitir** cuando pida mostrar avisos.
+
+Necesita Android 8.0 o más. Es una APK de prueba firmada con llave debug: Play Protect puede advertir que la app es
+desconocida; toque **Instalar de todas formas**.
+
+Por defecto la app usa el servidor del VPS (https://sierraclara.45-66-136-7.sslip.io): la app web en `/` y la API en `/api/alerta`, `/api/lugares` y
+`/salud`. Funciona en cualquier celular con internet, sin configurar nada. En **Opciones** se puede apuntar a otro
+servidor, por ejemplo una PC de la red local (`http://192.168.x.x:8501` y `:8502`).
 
 ## Compilar
 
@@ -55,5 +73,4 @@ streamlit run app/streamlit_app.py --server.address 0.0.0.0 --server.port 8501
 
 Si el firewall de Windows pregunta, permita Python en redes privadas.
 
-La app permite HTTP sin cifrar (`usesCleartextTraffic`), porque la demo usa una IP de la red local. Para publicarla,
-use HTTPS (túnel o VPS) y quite ese permiso.
+Por defecto usa HTTPS. Se mantiene `usesCleartextTraffic` solo para poder probar contra una PC de la red local (`http://192.168.x.x`).
