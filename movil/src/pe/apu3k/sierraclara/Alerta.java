@@ -34,6 +34,39 @@ public final class Alerta {
 
     private Alerta() {}
 
+    /** Error HTTP de la API, con su código (422 = fuera de la zona del modelo). */
+    static final class ErrorApi extends Exception {
+        final int codigo;
+
+        ErrorApi(int codigo, String detalle) {
+            super(detalle);
+            this.codigo = codigo;
+        }
+    }
+
+    static final String NOMBRE = "nombre_lugar";
+
+    static boolean esCoordenada(String lugar) {
+        if (lugar == null) return false;
+        String[] p = lugar.split(",");
+        if (p.length != 2) return false;
+        try {
+            Double.parseDouble(p[0].trim());
+            Double.parseDouble(p[1].trim());
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** Nombre para mostrar: «Mi chacra» si se guardó una ubicación; si no, el nombre del pueblo. */
+    static String nombreVisible(Context c) {
+        String l = get(c, LUGAR);
+        if (esCoordenada(l)) return prefs(c).getString(NOMBRE, "Mi chacra");
+        for (String[] p : Simple.PUEBLOS) if (p[0].equals(l)) return p[1];
+        return l;
+    }
+
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -75,7 +108,7 @@ public final class Alerta {
                     JSONObject e = new JSONObject(cuerpo);
                     detalle = e.optString("detalle", e.optString("error", detalle));
                 } catch (Exception ignorada) { }
-                throw new Exception(detalle);
+                throw new ErrorApi(code, detalle);
             }
             return leer(con.getInputStream());
         } finally {
@@ -190,7 +223,7 @@ public final class Alerta {
         String fr = Simple.frio(j);
         String texto = (fr.isEmpty() ? "" : fr.replace(", a las", " a las").replace(", a la", " a la") + ". ")
                 + Simple.consejo(j) + ".";
-        notificar(c, "Sierra Clara: " + Simple.titulo(j, false) + " en " + Simple.pueblo(j, get(c, LUGAR)), texto, null, 1);
+        notificar(c, "Sierra Clara: " + Simple.titulo(j, false) + " en " + Simple.pueblo(j, nombreVisible(c)), texto, null, 1);
     }
 
     // --- Aviso diario ----------------------------------------------------------------------------

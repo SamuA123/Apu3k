@@ -128,9 +128,7 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
 
     // --- Pantalla ----------------------------------------------------------------------------------
     private String nombrePueblo() {
-        String id = Alerta.get(this, Alerta.LUGAR);
-        for (String[] p : Simple.PUEBLOS) if (p[0].equals(id)) return p[1];
-        return id;
+        return Alerta.nombreVisible(this);
     }
 
     private void dibujar() {
@@ -178,6 +176,8 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
             if (!fr.isEmpty()) col.addView(Ui.texto(this, fr, 28, true));
             String pr = Simple.probabilidad(actual);
             if (!pr.isEmpty()) col.addView(Ui.texto(this, pr, 24, false));
+            String nt = Simple.nota(actual);
+            if (!nt.isEmpty()) col.addView(Ui.texto(this, nt, 20, false));
         }
 
         if (deCache && actual != null) {
@@ -241,7 +241,7 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
         StringBuilder b = new StringBuilder();
         String fs = Simple.s(actual, "frase_simple");
         if (!fs.isEmpty()) {
-            b.append(Simple.cuando(actual, manana)).append(". ").append(fs.replaceFirst("^Sierra Clara: ", "")).append(" ");
+            b.append(Simple.cuando(actual, manana)).append(". ").append(Simple.limpiar(actual, fs).replaceFirst("^Sierra Clara: ", "")).append(" ");
         } else {
             b.append(Simple.pueblo(actual, nombrePueblo())).append(". ").append(Simple.cuando(actual, manana)).append(". ");
             b.append(Simple.titulo(actual, manana).toLowerCase(new Locale("es"))).append(". ");

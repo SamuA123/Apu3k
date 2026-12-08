@@ -137,15 +137,27 @@ final class Simple {
         }
     }
 
+    /** El nombre del lugar; si el servidor devuelve coordenadas (ubicación de la chacra), usa `porDefecto`. */
     static String pueblo(JSONObject j, String porDefecto) {
         String l = s(j, "lugar");
-        return l.isEmpty() ? porDefecto : l;
+        return l.isEmpty() || Alerta.esCoordenada(l) ? porDefecto : l;
+    }
+
+    /** Cambia las coordenadas que el servidor pone en sus frases por «su chacra». */
+    static String limpiar(JSONObject j, String texto) {
+        String l = s(j, "lugar");
+        return !l.isEmpty() && Alerta.esCoordenada(l) ? texto.replace(l, "su chacra") : texto;
+    }
+
+    static String nota(JSONObject j) {
+        return j != null && j.has("calibrado") && !j.optBoolean("calibrado", true)
+                ? "Lejos de una estación del SENAMHI: dato menos seguro." : "";
     }
 
     /** Texto para leer en voz alta y para WhatsApp: corto, sin cifras raras. */
     static String mensaje(JSONObject j, boolean manana) {
         String fs = s(j, "frase_simple");
-        if (!fs.isEmpty()) return fs;
+        if (!fs.isEmpty()) return limpiar(j, fs);
         StringBuilder b = new StringBuilder();
         b.append("Sierra Clara: ").append(titulo(j, manana)).append(" en ").append(pueblo(j, "su pueblo")).append(". ");
         String fr = frio(j);
