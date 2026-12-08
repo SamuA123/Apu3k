@@ -27,7 +27,7 @@ public final class Alerta {
     static final String URL_APP = "url_app", URL_API = "url_api", LUGAR = "lugar", HORA = "hora";
     static final String ULTIMA_JSON = "ultima_json", ULTIMA_TS = "ultima_ts";
     static final String DEF_APP = "http://192.168.18.8:8501", DEF_API = "http://192.168.18.8:8502";
-    static final String DEF_LUGAR = "", DEF_HORA = "17:30";
+    static final String DEF_LUGAR = "recuay", DEF_HORA = "17:30";
     static final String CANAL = "alertas";
     static final TimeZone LIMA = TimeZone.getTimeZone("America/Lima");
 
@@ -91,13 +91,13 @@ public final class Alerta {
         return j;
     }
 
-    /** [{id, nombre}] de /api/lugares, como pares "valor|nombre". */
+    /** [{id, nombre}] de /api/lugares, como pares {id, nombre}. */
     static String[][] lugares(Context c) throws Exception {
         JSONArray a = new JSONArray(get(sinBarra(get(c, URL_API)) + "/api/lugares"));
         String[][] out = new String[a.length()][2];
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
-            out[i][0] = o.optString("nombre", o.optString("id"));
+            out[i][0] = o.optString("id", o.optString("nombre"));   // se envía el id
             out[i][1] = o.optString("nombre", out[i][0]);
         }
         return out;

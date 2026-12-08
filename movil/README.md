@@ -6,7 +6,7 @@ helada de su comunidad.
 - **Pantalla principal:** la app Streamlit en un WebView. Por defecto abre `http://192.168.18.8:8501`, la PC en la
   red local. Se cambia en **Menú → Ajustes**, sin recompilar. Los enlaces externos, como los avisos de SENAMHI, se abren
   en el navegador.
-- **Ajustes:** comunidad o lugar (nombre, id o `lat,lon`, o elegido de `GET /api/lugares`), hora del aviso diario
+- **Ajustes:** comunidad o lugar (por defecto `recuay`; id, nombre o `lat,lon`, o elegido de `GET /api/lugares`, que guarda el id), hora del aviso diario
   (17:30, hora de Lima, por defecto), dirección de la app y dirección de la API (por defecto
   `http://192.168.18.8:8502`). Botones **Consultar ahora** y **Probar notificación**. La notificación de prueba usa
   valores de ejemplo y lo dice.
