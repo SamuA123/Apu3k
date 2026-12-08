@@ -17,7 +17,7 @@ Una U-Net que **corrige al GFS interpolado a 3 km** (`gfs_global`): para cada ho
 |---|---|
 | Arquitectura | U-Net residual + rama global, sobre la base GFS interpolada; ensamble de 5 semillas |
 | Parámetros / tamaño de los pesos | 1 468 060 por red (7 340 300 en el ensamble); 30.8 MB con normalización y relieve |
-| Score en el leaderboard público | 0.49324 (starter: 0.42784) |
+| Score en el leaderboard público | 0.49324 la final que usa el producto (5 redes); 0.49522 la segunda final, x10 (starter: 0.42784) |
 | Score en tu validación local | 1 semilla: lejano 0.342 · mayo 0.342 · junio 0.375 (starter, 3 semillas: mayo 0.301 · junio 0.334) |
 | Tiempo de inferencia (24 horas de pronóstico) y hardware | 0.73–0.88 s en CPU (Intel Core i5-13400F), las 5 redes |
 

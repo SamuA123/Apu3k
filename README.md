@@ -66,7 +66,8 @@ Detalle del producto: [app/README.md](app/README.md).
      ..\.venv\Scripts\jupyter nbconvert --to notebook --execute --output ejecutado.ipynb submission_notebook.ipynb
      ```
 3. Score: leaderboard público **0.49324** (el privado se publica al cierre). Reproducibilidad comprobada: una corrida completa del notebook en GPU (RTX 3060, torch 2.14.1+cu126, ~20 min) generó un `submission.csv` y unos pesos **idénticos bit a bit** a los enviados.
-4. La validación temporal (4 cortes: abril, mayo, junio y lejano) está en `train/validacion.py`; los experimentos, en [docs/modelo.md](docs/modelo.md) y [docs/experimentos.md](docs/experimentos.md).
+4. **Segunda submission final, `gfs_global` x10** (leaderboard público **0.49522**): las mismas redes con las semillas 5 a 9, promediadas con la primera final. Pesos en `models/gfs_global_s56789.pt`. Para reproducirla, después del paso 2: `python train/generar_submission.py gfs_global --semillas 5 6 7 8 9` y luego `python train/promediar_x10.py`, que escribe `salidas/submission_gfs_global_x10.csv`. Comprobado en la misma GPU: pesos y CSV **idénticos bit a bit** a los enviados. El producto usa la primera final (5 redes).
+5. La validación temporal (4 cortes: abril, mayo, junio y lejano) está en `train/validacion.py`; los experimentos, en [docs/modelo.md](docs/modelo.md) y [docs/experimentos.md](docs/experimentos.md).
 
 El producto reproduce el `submission.csv` generado con esos pesos con diferencias máximas de 0.0098 en RH, 0.0015 en T, 0.0042 en U y 0.0033 en V (`app/tests`, en CPU). Un solo entorno (`requirements.txt`, torch 2.14.1, la versión de entrenamiento) sirve para la app y el notebook. En Windows, PyPI instala la versión para CPU; para GPU local use `train/requirements_entrenamiento.txt` (CUDA 12.6).
 
