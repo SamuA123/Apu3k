@@ -16,6 +16,7 @@ import android.webkit.WebViewClient;
 public class WebActivity extends Activity {
     private WebView web;
     private String cargada;
+    private Voz voz;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -40,6 +41,8 @@ public class WebActivity extends Activity {
                 if (r.isForMainFrame()) sinConexion(String.valueOf(e.getDescription()));
             }
         });
+        voz = new Voz(this);
+        web.addJavascriptInterface(voz, "SierraClaraVoz");   // «Escuchar resumen» de la web usa la voz nativa
         setContentView(web);
         Marca.barra(this);
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
@@ -63,6 +66,13 @@ public class WebActivity extends Activity {
                 + "dirección en <b>Opciones</b>.</p><p>El aviso de esta noche se ve en la pantalla de inicio, "
                 + "también sin señal.</p></body></html>";
         web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (voz != null) voz.liberar();
+        web.destroy();
+        super.onDestroy();
     }
 
     @Override
