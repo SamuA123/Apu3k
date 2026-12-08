@@ -1,6 +1,8 @@
-# ¿Protejo esta noche? · Apu3k
+# Sierra Clara · alerta de heladas — modelo Apu3k
 
 Asistente de heladas para **promotores agrarios de Áncash** (Cordillera Blanca y Callejón de Huaylas). Cada tarde responde qué parcelas proteger, desde qué hora y hasta cuándo. Usa un modelo de IA que baja el pronóstico global GFS (~27 km) a mapas de 3 km. Cerca de una estación del SENAMHI, corrige la mínima con observaciones y da un rango probable; lejos de ellas, lo avisa y aplica una regla prudente. Hackathon IA PUCP 2026.
+
+Vistas de la app: **Decisión** (¿protejo esta noche?, con «Escuchar resumen» y mensaje para WhatsApp), **Comparar** (dos lugares a la misma hora: temperatura, viento en km/h y humedad del modelo, y su diferencia), **3 noches**, **Parcelas**, **Mapa**, **Avisos** (enlace a los avisos oficiales de SENAMHI) e **Info**. La voz usa la del navegador (es-PE), sin claves ni servicios externos.
 
 - **Video pitch:** [PENDIENTE: enlace]
 - **Integrantes:** [PENDIENTE]

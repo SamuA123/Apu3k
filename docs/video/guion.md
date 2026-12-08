@@ -23,21 +23,27 @@
 
 ## 3. Demo en el celular (1:05–2:50)
 
-> Esta es la app: "¿Protejo esta noche?". El promotor registra sus parcelas una vez. Para mostrarla usamos una noche pasada del invierno de 2026, con tres parcelas de ejemplo cerca de estaciones del SENAMHI.
+> Esta es Sierra Clara: alerta de heladas con el modelo Apu3k de 3 kilómetros. Usamos una noche pasada del invierno de 2026, con tres lugares de ejemplo cerca de estaciones del SENAMHI.
 
-> Arriba, la respuesta: "Sí, proteger: 2 de 3 parcelas". La primera, en la zona alta: proteger de 2 a 8 de la mañana. Mínima esperada: menos 0.9 grados, probable entre menos 3.9 y 2.1.
+> Arriba, la respuesta: «Sí, proteger: 2 de 3». En la zona alta, proteger de 2 a 8 de la mañana. Mínima esperada: menos 0.9 grados, probable entre menos 3.9 y 2.1.
 
-> ¿Por qué? Abrimos el detalle: aquí el modelo suele salir 2.7 grados más cálido, y se corrigió con la estación de Pachacoto, a 7 kilómetros. La humedad y el viento del modelo dicen si sería helada blanca o negra: esta noche, aire calmado y casi saturado, probable helada blanca.
+> ¿Por qué? Aquí el modelo suele salir 2.7 grados más cálido, y se corrigió con la estación de Pachacoto, a 7 kilómetros. Aire calmado y casi saturado: probable helada blanca.
 
-> El valle, en cambio, no necesita protección: mínima esperada 6.4 grados. Con el pronóstico global habría que protegerlo también. En la estación de Anta, en ese valle, no se registró ninguna helada en 122 noches de invierno. Avisarle a todos todas las noches hace que nadie crea el aviso.
+> El valle no necesita protección: mínima esperada 6.4 grados. Con el pronóstico global habría que protegerlo también, y en Anta no hubo ninguna helada en 122 noches de invierno.
 
-> Con un toque, el mensaje queda listo para reenviar por WhatsApp, con el rango y la palabra "probable", sin porcentajes engañosos. Y puede mirar las próximas tres noches.
+> En Comparar, una autoridad elige dos pueblos y una hora. Ve la temperatura, el viento en kilómetros por hora y la humedad de cada celda de 3 kilómetros, y la diferencia entre ambos, lista para compartir.
+
+> El mensaje queda listo para WhatsApp, y con «Escuchar resumen» el celular lo lee en voz alta, con el mismo texto.
+
+> En el mapa, la línea encierra la zona con una estación cerca. Más lejos, la corrección no funciona, y la app lo dice.
+
+> Y en Avisos, un enlace directo a los avisos oficiales del SENAMHI: ante un aviso oficial, manda el aviso.
 
 ## 4. ¿Se puede confiar? (2:50–3:40)
 
 > Lo comprobamos con 1349 mínimas reales de 13 estaciones del SENAMHI y del aeropuerto de Anta. Sin calibrar, el modelo no detectaba ninguna de las 158 heladas. Calibrado cerca de una estación, y probado en un año que no vio, detecta 111 de 158 con 16 falsas alarmas; el GFS calibrado, 124 con 79. Unas cinco veces menos alarmas falsas, a cambio de un diez por ciento menos de aciertos.
 
-> Lejos de las estaciones, la corrección no funciona, y la app lo dice. En el mapa, la línea encierra la zona con una estación cerca, y cada estación muestra cuánto se desvía allí el modelo. Ahí no damos probabilidades: usamos una regla prudente y avisamos que el valor puede desviarse varios grados.
+> Lejos de las estaciones no damos probabilidades: usamos una regla prudente y avisamos que el valor puede desviarse varios grados.
 
 ## 5. Por qué es distinto (3:40–4:05)
 

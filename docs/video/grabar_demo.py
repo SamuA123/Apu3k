@@ -37,22 +37,23 @@ PANTALLA_W = round(PANTALLA_H * VIEW_W / VIEW_H)
 VOZ, VELOCIDAD = "es-PE-AlexNeural", "+4%"
 BOTON = '[data-testid="stButtonGroup"] button'
 
-# Narración: frases de docs/video/guion.md (tramo «Demo en el celular» y la frase del mapa del tramo 4).
+# Narración: tramo «3. Demo en el celular» de docs/video/guion.md (versión Sierra Clara, ≤ 2 min).
 ESCENAS = [
-    ("inicio", "Esta es la app: «¿Protejo esta noche?». El promotor registra sus parcelas una vez. Para mostrarla "
-               "usamos una noche pasada del invierno de 2026, con tres parcelas de ejemplo cerca de estaciones del SENAMHI."),
-    ("decision", "Arriba, la respuesta: «Sí, proteger: 2 de 3 parcelas». La primera, en la zona alta: proteger de 2 a 8 "
-                 "de la mañana. Mínima esperada: menos 0.9 grados, probable entre menos 3.9 y 2.1."),
-    ("porque", "¿Por qué? Abrimos el detalle: aquí el modelo suele salir 2.7 grados más cálido, y se corrigió con la "
-               "estación de Pachacoto, a 7 kilómetros. La humedad y el viento del modelo dicen si sería helada blanca o "
-               "negra: esta noche, aire calmado y casi saturado, probable helada blanca."),
-    ("valle", "El valle, en cambio, no necesita protección: mínima esperada 6.4 grados. Con el pronóstico global habría "
-              "que protegerlo también. En la estación de Anta, en ese valle, no se registró ninguna helada en 122 noches "
-              "de invierno. Avisarle a todos todas las noches hace que nadie crea el aviso."),
-    ("mapa", "Lejos de las estaciones, la corrección no funciona, y la app lo dice. En el mapa, la línea encierra la zona "
-             "con una estación cerca, y cada estación muestra cuánto se desvía allí el modelo."),
-    ("whatsapp", "Con un toque, el mensaje queda listo para reenviar por WhatsApp, con el rango y la palabra «probable», "
-                 "sin porcentajes engañosos."),
+    ("inicio", "Esta es Sierra Clara: alerta de heladas con el modelo Apu3k de 3 kilómetros. Usamos una noche pasada "
+               "del invierno de 2026, con tres lugares de ejemplo cerca de estaciones del SENAMHI."),
+    ("decision", "Arriba, la respuesta: «Sí, proteger: 2 de 3». En la zona alta, proteger de 2 a 8 de la mañana. "
+                 "Mínima esperada: menos 0.9 grados, probable entre menos 3.9 y 2.1."),
+    ("porque", "¿Por qué? Aquí el modelo suele salir 2.7 grados más cálido, y se corrigió con la estación de Pachacoto, "
+               "a 7 kilómetros. Aire calmado y casi saturado: probable helada blanca."),
+    ("valle", "El valle no necesita protección: mínima esperada 6.4 grados. Con el pronóstico global habría que "
+              "protegerlo también, y en Anta no hubo ninguna helada en 122 noches de invierno."),
+    ("comparar", "En Comparar, una autoridad elige dos pueblos y una hora. Ve la temperatura, el viento en kilómetros "
+                 "por hora y la humedad de cada celda de 3 kilómetros, y la diferencia entre ambos, lista para compartir."),
+    ("whatsapp", "El mensaje queda listo para WhatsApp, y con «Escuchar resumen» el celular lo lee en voz alta, con el "
+                 "mismo texto."),
+    ("mapa", "En el mapa, la línea encierra la zona con una estación cerca. Más lejos, la corrección no funciona, y la "
+             "app lo dice."),
+    ("avisos", "Y en Avisos, un enlace directo a los avisos oficiales del SENAMHI: ante un aviso oficial, manda el aviso."),
 ]
 
 TOQUE_JS = """(el) => {
@@ -192,12 +193,19 @@ def grabar(url, caso, canal, escenas, tmp):
         ir_a(pg, pg.get_by_text("GFS grueso y modelo de 3 km").first)
         hablar(e)
 
-        e = escena("mapa")
-        ir_a(pg, pg.get_by_role("tab", name="Mapa"))
+        e = escena("comparar")
+        pg.get_by_text("GFS grueso y modelo de 3 km").first.click()
+        ir_a(pg, pg.get_by_role("tab", name="Comparar"))
         pg.wait_for_timeout(600)
-        tocar(pg, pg.get_by_role("tab", name="Mapa"))
-        pg.wait_for_timeout(2500)
-        ir_a(pg, pg.locator(".vega-embed").last)
+        tocar(pg, pg.get_by_role("tab", name="Comparar"))
+        pg.get_by_text("Segundo lugar").wait_for(timeout=60000)
+        pg.wait_for_timeout(1200)
+        tocar(pg, pg.locator('[data-testid="stSelectbox"]').nth(1))
+        pg.wait_for_timeout(700)
+        tocar(pg, pg.get_by_role("option", name="EJEMPLO C (valle)"))
+        pg.get_by_text("Diferencia estimada").first.wait_for(timeout=60000)
+        pg.wait_for_timeout(max(0, e["duracion"] * 0.4 * 1000))
+        ir_a(pg, pg.get_by_text("Diferencia estimada").first)
         hablar(e)
 
         e = escena("whatsapp")
@@ -206,6 +214,32 @@ def grabar(url, caso, canal, escenas, tmp):
         tocar(pg, pg.get_by_text("Compartir por WhatsApp").first)
         pg.wait_for_timeout(800)
         ir_a(pg, pg.get_by_text("Compartir por WhatsApp").first)
+        pg.wait_for_timeout(max(0, e["duracion"] * 0.5 * 1000))
+        tocar(pg, pg.frame_locator("iframe").last.locator("button"))
+        hablar(e)
+
+        e = escena("mapa")
+        pg.get_by_text("Compartir por WhatsApp").first.click()
+        ir_a(pg, pg.get_by_role("tab", name="Mapa"))
+        pg.wait_for_timeout(600)
+        tocar(pg, pg.get_by_role("tab", name="Mapa"))
+        pg.wait_for_timeout(2500)
+        ir_a(pg, pg.locator(".vega-embed").last)
+        hablar(e)
+
+        e = escena("avisos")
+        pg.get_by_role("tab", name="Avisos").evaluate(
+            "e => e.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'center'})")
+        pg.wait_for_timeout(900)
+        av = pg.get_by_role("tab", name="Avisos")
+        av.evaluate(TOQUE_JS)
+        pg.wait_for_timeout(250)
+        av.click(force=True)          # la barra del gráfico del mapa tapa la pestaña para Playwright
+        pg.wait_for_timeout(800)
+        if av.get_attribute("aria-selected") != "true":
+            pg.get_by_role("tab", name="Mapa").focus()
+            pg.keyboard.press("ArrowRight")
+        pg.get_by_text("Avisos meteorológicos de SENAMHI").wait_for(timeout=60000)
         hablar(e, extra=1.0)
         fin = time.time() - t0
         cdp.send("Page.stopScreencast")
@@ -253,11 +287,11 @@ def fondo(ruta):
     except OSError:
         f1 = f2 = ImageFont.load_default()
     izq = 120
-    d.text((izq, 380), "Apu3k", font=f1, fill="#ffffff")
-    d.text((izq, 450), "¿Protejo esta noche?", font=f2, fill="#c9d5e1")
-    d.text((izq, 500), "Alertas de helada a 3 km", font=f2, fill="#c9d5e1")
+    d.text((izq, 380), "Sierra Clara", font=f1, fill="#ffffff")
+    d.text((izq, 450), "Alerta de heladas a 3 km", font=f2, fill="#c9d5e1")
+    d.text((izq, 500), "Modelo Apu3k", font=f2, fill="#c9d5e1")
     der = cx + PANTALLA_W // 2 + 110
-    for k, linea in enumerate(["Caso de demostración", "Noche del 20/07/2026", "Parcelas de ejemplo,", "no son lugares reales"]):
+    for k, linea in enumerate(["Caso de demostración", "Noche del 20/07/2026", "Lugares de ejemplo,", "no son lugares reales"]):
         d.text((der, 400 + 44 * k), linea, font=f2, fill="#c9d5e1" if k else "#ffffff")
     im.save(ruta)
 

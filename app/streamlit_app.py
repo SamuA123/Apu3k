@@ -1,20 +1,22 @@
-"""¿Protejo esta noche? Asistente local de heladas para promotores agrarios de Áncash.
+"""Sierra Clara: ¿protejo esta noche? Asistente local de heladas para promotores agrarios de Áncash.
 
 Ejecutar desde la raíz del repositorio:  streamlit run app/streamlit_app.py
 """
+import json
 from datetime import date, datetime, timedelta, timezone
 
 import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 import calibracion as cb
 import datos
 import modelo
 import nucleo as nu
 
-st.set_page_config(page_title="¿Protejo esta noche?", page_icon=":material/ac_unit:", layout="centered")
+st.set_page_config(page_title="Sierra Clara · alerta de heladas", page_icon=":material/ac_unit:", layout="centered")
 
 TITULOS = {nu.PROTEGER: "Proteger", nu.VIGILAR: "Vigilar", nu.SIN_ALERTA: "Sin alerta",
            nu.SIN_DATOS: "Sin datos suficientes", nu.FUERA: "Fuera de la zona"}
@@ -23,6 +25,7 @@ ICONOS = {nu.PROTEGER: ":material/ac_unit:", nu.VIGILAR: ":material/visibility:"
           nu.FUERA: ":material/location_off:"}
 COLORES = {nu.PROTEGER: "red", nu.VIGILAR: "orange", nu.SIN_ALERTA: "green", nu.SIN_DATOS: "gray", nu.FUERA: "gray"}
 HOY, MANANA, PASADA = "Esta noche", "Mañana", "Fecha pasada"
+AVISOS_SENAMHI = "https://www.senamhi.gob.pe/?p=aviso-meteorologico"
 
 
 def ruta_pesos():
@@ -212,9 +215,86 @@ def compartir(resultados, fecha, cfg, descarga, notas, calibrado):
         nombres = ["Todas las parcelas"] + [r.parcela["nombre"] for r in resultados]
         para = st.selectbox("Mensaje para", range(len(nombres)), format_func=lambda i: nombres[i], key="para")
         elegidas = resultados if para == 0 else [resultados[para - 1]]
-        st.code(nu.mensaje(elegidas, fecha, cfg["mensaje"][idioma], descarga, notas, calibrado), language=None,
-                wrap_lines=True)
+        texto = nu.mensaje(elegidas, fecha, cfg["mensaje"][idioma], descarga, notas, calibrado)
+        if idioma == "es":
+            escuchar(texto)
+        st.code(texto, language=None, wrap_lines=True)
         st.caption("Toque el ícono de copiar del recuadro y péguelo en WhatsApp.")
+
+
+def escuchar(texto, alto=56):
+    """Botón «Escuchar resumen»: lee en voz alta el mismo texto con la voz del navegador (es-PE), sin servicios
+    externos ni claves. Si el teléfono no tiene voz en español, el texto escrito sigue visible."""
+    dato = json.dumps(nu.texto_para_voz(texto)).replace("</", "<\\/")
+    components.html(f"""
+<button id="b" style="width:100%;padding:12px;font-size:17px;border-radius:10px;border:1px solid #9ab;
+ background:#eef5fb;color:#123;cursor:pointer">&#128264; Escuchar resumen</button>
+<script>
+const t = {dato}, b = document.getElementById("b");
+b.onclick = () => {{
+  const s = window.speechSynthesis;
+  if (!s) {{ b.textContent = "Este navegador no puede leer en voz alta"; return; }}
+  if (s.speaking) {{ s.cancel(); b.innerHTML = "&#128264; Escuchar resumen"; return; }}
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = "es-PE"; u.rate = 0.95;
+  const vs = s.getVoices(), v = vs.find(x => x.lang === "es-PE") || vs.find(x => x.lang.startsWith("es"));
+  if (v) u.voice = v;
+  u.onend = () => {{ b.innerHTML = "&#128264; Volver a escuchar"; }};
+  b.textContent = "Leyendo… (toque para detener)";
+  s.speak(u);
+}};
+</script>""", height=alto)
+
+
+def comparar_pueblos(Y, times, claves, static, lugares):
+    st.caption("Dos lugares a la misma hora, con la salida del modelo de 3 km: temperatura (T − 273,15), "
+               "viento en km/h (3,6·√(U²+V²)) y humedad. Hora de Perú (UTC−5).")
+    if len(lugares) < 2:
+        st.info("Agregue al menos dos lugares en la pestaña Parcelas.")
+        return
+    disp = [k for k in claves if k in set(np.asarray(times).astype(str))]
+    if not disp:
+        st.info("No hay horas del pronóstico para esta noche.")
+        return
+    nombres = [p["nombre"] for p in lugares]
+    c1, c2 = st.columns(2)
+    ia = c1.selectbox("Primer lugar", range(len(lugares)), format_func=nombres.__getitem__, key="cmp_a")
+    ib = c2.selectbox("Segundo lugar", range(len(lugares)), format_func=nombres.__getitem__,
+                      index=min(1, len(lugares) - 1), key="cmp_b")
+    por_defecto = next((k for k in disp if nu.a_lima(k).hour == 5), disp[len(disp) // 2])
+    hora = st.select_slider("Hora", disp, value=por_defecto, key="cmp_h",
+                            format_func=lambda k: f"{nu.texto_dia(nu.a_lima(k))} {nu.a_lima(k):%H}:00")
+    if ia == ib:
+        st.info("Elija dos lugares distintos.")
+        return
+    c = nu.comparar(lugares[ia], lugares[ib], Y, times, static, hora)
+    if c is None:
+        st.info("Sin dato para esta hora.")
+        return
+    cols = st.columns(2)
+    for col, d in zip(cols, c["lugares"]):
+        with col.container(border=True):
+            st.markdown(f"**{d['nombre']}**")
+            if d["t"] is None:
+                st.caption("Fuera de la zona del modelo.")
+                continue
+            st.metric("Temperatura", f"{nu.texto_t(d['t'])} °C")
+            st.markdown(f":material/air: Viento {d['viento']:.0f} km/h  \n:material/water_drop: Humedad {d['rh']:.0f} %")
+            st.caption(f"Celda de 3 km a {d['altura']:.0f} m")
+    if c["diferencia"] is not None:
+        st.markdown(f"**Diferencia estimada: {nu.texto_t(c['diferencia'])} °C** entre ambos lugares.")
+    texto = nu.texto_comparacion(c)
+    escuchar(texto)
+    st.code(texto, language=None, wrap_lines=True)
+    st.caption("Toque el ícono de copiar del recuadro y péguelo en WhatsApp. Es la temperatura del modelo **sin "
+               "calibrar**: la decisión de helada, calibrada con estaciones, está en la pestaña Decisión.")
+
+
+def avisos():
+    st.markdown("Los avisos meteorológicos oficiales (heladas, friaje, lluvias) los emite **SENAMHI**. Esta app no "
+                "los copia ni los resume: ábralos en la fuente para ver el texto vigente para su provincia.")
+    st.link_button("Avisos meteorológicos de SENAMHI", AVISOS_SENAMHI, icon=":material/campaign:", width="stretch")
+    st.caption("El pronóstico de Sierra Clara es una estimación del modelo Apu3k; ante un aviso oficial, siga el aviso.")
 
 
 def tres_noches(Y, times, static, cfg, primera, ahora, parcelas, cal=None):
@@ -307,7 +387,8 @@ if "parcelas" not in st.session_state:
 st.session_state.setdefault("editando", None)
 st.session_state.setdefault("n_form", 0)
 
-st.header("¿Protejo esta noche?", anchor=False)
+st.header("Sierra Clara", anchor=False)
+st.caption("Alerta de heladas — modelo Apu3k · ¿protejo esta noche?")
 
 if not modelo.RUTA.exists():
     st.error(f"Falta `{ruta_pesos()}` (ver README).",
@@ -410,8 +491,8 @@ elif gfs.origen == "respaldo":
     st.warning(f"Open-Meteo no respondió. Se usa la última descarga, de hace {edad:.0f} h.",
                title="Datos de respaldo", icon=":material/cloud_off:")
 
-tab_dec, tab_3n, tab_par, tab_map, tab_inf = st.tabs(["Decisión", "3 noches", "Parcelas", "Mapa", "Info"],
-                                                     on_change="rerun", key="tab")
+tab_dec, tab_cmp, tab_3n, tab_par, tab_map, tab_av, tab_inf = st.tabs(
+    ["Decisión", "Comparar", "3 noches", "Parcelas", "Mapa", "Avisos", "Info"], on_change="rerun", key="tab")
 
 with tab_dec:
     if not resultados:
@@ -447,6 +528,14 @@ with tab_dec:
         G = nu.gfs_grueso(gfs.X, static)
         contraste(resultados, {p["id"]: nu.evaluar(p, G, gfs.times, static, claves, cfg, desde)
                                for p in parcelas}, CAL is not None)
+
+with tab_cmp:
+    if tab_cmp.open:
+        comparar_pueblos(Y, times, claves, static, parcelas)
+
+with tab_av:
+    if tab_av.open:
+        avisos()
 
 with tab_3n:
     if tab_3n.open:
