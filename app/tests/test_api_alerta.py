@@ -168,3 +168,59 @@ def test_comunidades_reales_primero_y_con_ids_unicos(svc):
 def test_ficha_sin_calibracion(svc):
     f = svc.ficha(LUGARES[0])
     assert (f["id"], f["calibrado"], f["distancia_estacion_km"]) == ("p1", False, None)
+
+
+# --- Lenguaje simple (nucleo.textos_simples)
+@pytest.mark.parametrize("t, texto", [
+    (0.0, "0 grados"), (-0.4, "0 grados"), (-0.5, "0 grados"), (-0.6, "1 grado bajo cero"), (1.2, "1 grado"),
+    (0.6, "1 grado"), (2.5, "3 grados"), (-3.2, "3 grados bajo cero"), (None, None)])
+def test_grados_en_palabras(t, texto):
+    assert nu.grados_palabras(t) == texto
+
+
+@pytest.mark.parametrize("h, texto", [
+    (0, "a la medianoche"), (1, "a la 1 de la mañana"), (5, "a las 5 de la mañana"), (12, "al mediodía"),
+    (13, "a la 1 de la tarde"), (18, "a las 6 de la tarde"), (19, "a las 7 de la noche"), (23, "a las 11 de la noche")])
+def test_hora_en_palabras(h, texto):
+    assert nu.hora_palabras(datetime(2026, 7, 2, h, tzinfo=nu.LIMA)) == texto
+
+
+def test_probabilidad_y_dia_en_palabras():
+    cfg = nu.cargar_config()
+    assert [nu.probabilidad_palabras(p, cfg) for p in (None, 0.1, 0.3, 0.7)] == \
+        [None, "poco probable", "probable", "muy probable"]
+    assert nu.dia_palabras(date(2026, 12, 8), "hoy") == "esta noche, martes 8 de diciembre"
+    assert nu.dia_palabras(date(2026, 12, 9), "manana") == "mañana en la noche, miércoles 9 de diciembre"
+    assert nu.dia_palabras(date(2026, 7, 6), "fecha") == "la noche del lunes 6 de julio"
+
+
+def test_campos_simples_en_la_api(svc):
+    r = svc.alerta("p1")
+    assert (r["titulo_simple"], r["color"], r["accion_simple"]) == ("ESTA NOCHE HIELA", "rojo", "Proteja sus plantas")
+    assert r["tmin_palabras"] == "2 grados bajo cero" and r["probabilidad_palabras"] is None
+    assert r["frase_simple"] == ("Sierra Clara: esta noche puede helar en Parcela Alta. Lo más frío será 2 grados "
+                                 "bajo cero, " + r["hora_palabras"] + ". Proteja sus plantas.")
+    m = svc.alerta("p1", "manana")
+    assert m["titulo_simple"] == "MAÑANA EN LA NOCHE HIELA" and m["dia_palabras"].startswith("mañana en la noche, jueves 2")
+    v = svc.alerta("Valle")
+    assert (v["titulo_simple"], v["color"]) == ("NO HIELA", "verde") and "no se espera helada" in v["frase_simple"]
+    for x in (r, m, v):                                   # sin jerga
+        assert not any(w in x["frase_simple"].lower() for w in ("umbral", "calibr", "gfs", "%"))
+
+
+def test_frase_con_probabilidad(svc):
+    res = nu.Resultado(dict(nombre="Recuay"), nu.PROTEGER, claves=["2026070210"], i_min=0,
+                       serie=dict(t=np.array([-0.4])), cal=dict(confiable=True, p0=0.72))
+    s = nu.textos_simples(res, date(2026, 7, 1), "hoy", svc.cfg)
+    assert s["frase_simple"] == ("Sierra Clara: esta noche es muy probable que hiele en Recuay. Lo más frío será "
+                                 "0 grados, a las 5 de la mañana. Proteja sus plantas.")
+    assert s["probabilidad_palabras"] == "muy probable"
+
+
+def test_vigilar_poco_probable_va_al_final(svc):
+    res = nu.Resultado(dict(nombre="Cátac"), nu.VIGILAR, claves=["2026070211"], i_min=0,
+                       serie=dict(t=np.array([1.6])), cal=dict(confiable=True, p0=0.12))
+    s = nu.textos_simples(res, date(2026, 7, 1), "manana", svc.cfg)
+    assert s["frase_simple"] == ("Sierra Clara: mañana en la noche puede helar en Cátac, aunque es poco probable. "
+                                 "Lo más frío será 2 grados, a las 6 de la mañana. Esté atento.")
+    assert (s["titulo_simple"], s["color"]) == ("PUEDE HELAR", "ambar")

@@ -30,7 +30,7 @@ public class AjustesActivity extends Activity {
         super.onCreate(b);
         LinearLayout col = Ui.columna(this);
 
-        col.addView(Ui.texto(this, "Comunidad o lugar", 16, true));
+        col.addView(Ui.texto(this, "Pueblo (id; mejor use «Cambiar pueblo» en el inicio)", 16, true));
         lugar = campo(Alerta.get(this, Alerta.LUGAR), "Nombre, id o lat,lon (p. ej. -9.72,-77.46)");
         col.addView(lugar);
         Button lista = Ui.boton(this, "Elegir de la lista del servidor");
@@ -107,10 +107,10 @@ public class AjustesActivity extends Activity {
     private void probar() {
         if (!pedirPermiso()) return;
         String l = lugar.getText().toString().trim();
-        Alerta.notificar(this, "Sierra Clara (prueba): Proteger esta noche en " + (l.isEmpty() ? "su comunidad" : l),
-                "Ejemplo: mínima −0.9 °C a las 05:00",
-                "Esta es una notificación de prueba con valores de ejemplo. El aviso real llega cada día a las "
-                        + hora.getText() + " con el pronóstico del modelo.", 2);
+        Alerta.notificar(this, "Sierra Clara (prueba): ESTA NOCHE HIELA en " + (l.isEmpty() ? "su pueblo" : l),
+                "Lo más frío: 1 grado a las 5 de la mañana. Proteja sus plantas.",
+                "Es un ejemplo para probar los avisos. El aviso de verdad llega cada día a las " + hora.getText()
+                        + ".", 2);
     }
 
     private void consultarAhora() {
@@ -121,8 +121,8 @@ public class AjustesActivity extends Activity {
             String r;
             try {
                 JSONObject j = Alerta.consultar(this);
-                Alerta.notificar(this, Alerta.titulo(j), Alerta.linea(j), j.optString("mensaje", ""), 1);
-                r = Alerta.resumen(j);
+                Alerta.notificarSimple(this, j);
+                r = Simple.mensaje(j, false);
             } catch (Exception e) {
                 r = "No se pudo consultar: " + e.getMessage();
             }

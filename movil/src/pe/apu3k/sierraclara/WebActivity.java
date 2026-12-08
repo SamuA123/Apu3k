@@ -1,10 +1,7 @@
 package pe.apu3k.sierraclara;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.Html;
 import android.view.Menu;
@@ -15,8 +12,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/** La app Streamlit de Sierra Clara a pantalla completa; la dirección se cambia en Ajustes, sin recompilar. */
-public class MainActivity extends Activity {
+/** «Ver más detalles»: la app Streamlit (mapa y horas) a pantalla completa; la dirección se cambia en Ajustes, sin recompilar. */
+public class WebActivity extends Activity {
     private WebView web;
     private String cargada;
 
@@ -33,7 +30,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
-                if (u.startsWith(Alerta.sinBarra(Alerta.get(MainActivity.this, Alerta.URL_APP)))) return false;
+                if (u.startsWith(Alerta.sinBarra(Alerta.get(WebActivity.this, Alerta.URL_APP)))) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignorada) { }
                 return true;   // enlaces externos (p. ej. avisos de SENAMHI) en el navegador
             }
@@ -44,12 +41,7 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
-        Alerta.canal(this);
-        Alerta.programar(this);
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
+        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
     }
 
     @Override
@@ -67,16 +59,15 @@ public class MainActivity extends Activity {
         String html = "<html><body style='font-family:sans-serif;padding:24px;color:#123'>"
                 + "<h2>Sierra Clara</h2><p>No se pudo abrir <b>" + url + "</b> (" + Html.escapeHtml(motivo) + ").</p>"
                 + "<p>Revise que el celular y la computadora con el servidor estén en la misma red, o cambie la "
-                + "dirección en <b>Menú → Ajustes</b>.</p><p>La <b>última alerta</b> guardada se puede ver sin señal "
-                + "desde el menú.</p></body></html>";
+                + "dirección en <b>Opciones</b>.</p><p>El aviso de esta noche se ve en la pantalla de inicio, "
+                + "también sin señal.</p></body></html>";
         web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
     }
 
     @Override
     public boolean onCreateOptionsMenu(Menu m) {
         m.add(0, 1, 0, "Recargar");
-        m.add(0, 2, 1, "Última alerta");
-        m.add(0, 3, 2, "Ajustes");
+        m.add(0, 3, 1, "Opciones");
         return true;
     }
 
@@ -84,7 +75,7 @@ public class MainActivity extends Activity {
     public boolean onOptionsItemSelected(MenuItem i) {
         switch (i.getItemId()) {
             case 1: cargada = Alerta.get(this, Alerta.URL_APP); web.loadUrl(cargada); return true;
-            case 2: startActivity(new Intent(this, AlertaActivity.class)); return true;
+            case android.R.id.home: finish(); return true;
             case 3: startActivity(new Intent(this, AjustesActivity.class)); return true;
         }
         return super.onOptionsItemSelected(i);

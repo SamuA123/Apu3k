@@ -433,6 +433,92 @@ def notas_estado(cfg, pasada, origen, calibrado) -> list[str]:
     return notas
 
 
+# --- Lenguaje simple (app móvil, voz y notificación) -------------------------
+# Sin jerga: nada de umbral, calibrado, GFS ni porcentajes. Mismo texto en la API y en cualquier cliente.
+DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+         "noviembre", "diciembre"]
+COLOR = {PROTEGER: "rojo", VIGILAR: "ambar", SIN_ALERTA: "verde", SIN_DATOS: "gris", FUERA: "gris"}
+ACCION = {PROTEGER: "Proteja sus plantas", VIGILAR: "Esté atento", SIN_ALERTA: "Noche tranquila",
+          SIN_DATOS: "No se sabe si helará. Esté atento", FUERA: "Este lugar está fuera de la zona"}
+
+
+def entero(t) -> int:
+    """Redondeo a entero con las mitades hacia arriba (−0.4 → 0, −0.5 → 0, −0.6 → −1, 2.5 → 3)."""
+    import math
+    return int(math.floor(float(t) + 0.5))
+
+
+def grados_palabras(t):
+    """'2 grados', '1 grado', '0 grados', '1 grado bajo cero', '3 grados bajo cero' (o None)."""
+    if t is None:
+        return None
+    n = entero(t)
+    base = f"{abs(n)} grado" + ("" if abs(n) == 1 else "s")
+    return base + (" bajo cero" if n < 0 else "")
+
+
+def hora_palabras(dt: datetime) -> str:
+    """Hora local en palabras: 'a la medianoche', 'a la 1 de la mañana', 'a las 5 de la mañana', 'al mediodía',
+    'a las 3 de la tarde', 'a las 11 de la noche'. Mañana 1–11, tarde 13–18, noche 19–23."""
+    h = dt.hour
+    if h == 0:
+        return "a la medianoche"
+    if h == 12:
+        return "al mediodía"
+    parte = "de la mañana" if h < 12 else "de la tarde" if h <= 18 else "de la noche"
+    h12 = h if h < 12 else h - 12
+    return f"{'a la' if h12 == 1 else 'a las'} {h12} {parte}"
+
+
+def probabilidad_palabras(p, cfg):
+    if p is None:
+        return None
+    c = cfg["simple"]
+    return "poco probable" if p < c["poco_hasta"] else "probable" if p < c["probable_hasta"] else "muy probable"
+
+
+def dia_palabras(fecha: date, cuando: str) -> str:
+    """cuando: 'hoy' -> 'esta noche, martes 8 de diciembre'; 'manana' -> 'mañana en la noche, miércoles 9 de
+    diciembre'; otro (noche pasada) -> 'la noche del lunes 6 de julio'."""
+    d = f"{DIAS_LARGOS[fecha.weekday()]} {fecha.day} de {MESES[fecha.month - 1]}"
+    return {"hoy": f"esta noche, {d}", "manana": f"mañana en la noche, {d}"}.get(cuando, f"la noche del {d}")
+
+
+def textos_simples(r, fecha: date, cuando: str, cfg) -> dict:
+    """Campos en lenguaje simple para un Resultado (ver dia_palabras para `cuando`)."""
+    p = r.cal["p0"] if r.cal and r.cal.get("confiable") else None
+    prob = probabilidad_palabras(p, cfg)
+    cuando_corto = {"hoy": "esta noche", "manana": "mañana en la noche"}.get(cuando, dia_palabras(fecha, cuando))
+    prefijo = {"hoy": "ESTA NOCHE ", "manana": "MAÑANA EN LA NOCHE "}.get(cuando, "")
+    titulo = {PROTEGER: prefijo + "HIELA", VIGILAR: "PUEDE HELAR", SIN_ALERTA: "NO HIELA",
+              SIN_DATOS: "SIN DATOS", FUERA: "FUERA DE LA ZONA"}[r.nivel]
+    hora = None if r.i_min is None else hora_palabras(a_lima(r.claves[r.i_min]))
+    tmin = grados_palabras(r.tmin)
+    lugar = r.parcela["nombre"]
+    # Lo que se afirma depende de la probabilidad cuando la hay; sin ella, solo "puede helar".
+    extra = ""
+    if r.nivel == PROTEGER:
+        que = ("es muy probable que hiele" if prob == "muy probable" else
+               "es probable que hiele" if prob == "probable" else "puede helar")
+    elif r.nivel == VIGILAR:
+        que = "puede helar"
+        extra = ", aunque es poco probable" if prob == "poco probable" else ""
+    elif r.nivel == SIN_ALERTA:
+        que = "no se espera helada"
+    elif r.nivel == SIN_DATOS:
+        que = "faltan datos para saber si hiela"
+    else:
+        que = "no hay pronóstico porque está fuera de la zona"
+    frase = f"Sierra Clara: {cuando_corto} {que} en {lugar}{extra}."
+    if tmin and hora and r.nivel != FUERA:
+        frase += f" Lo más frío será {tmin}, {hora}."
+    frase += f" {ACCION[r.nivel]}."
+    return dict(titulo_simple=titulo, accion_simple=ACCION[r.nivel], color=COLOR[r.nivel], hora_palabras=hora,
+                tmin_palabras=tmin, probabilidad_palabras=prob, dia_palabras=dia_palabras(fecha, cuando),
+                frase_simple=frase)
+
+
 def noches(desde_fecha: date, n: int) -> list[date]:
     return [desde_fecha + timedelta(days=k) for k in range(n)]
 

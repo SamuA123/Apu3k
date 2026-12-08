@@ -76,6 +76,12 @@ minima_lejos = ""
 pie = ""
 pie_cal = ""
 
+# Lenguaje simple (API para la app móvil: nucleo.textos_simples). PENDIENTE DE REVISIÓN con usuarios:
+# P(helada) < poco_hasta -> "poco probable"; < probable_hasta -> "probable"; si no, "muy probable".
+[simple]
+poco_hasta = 0.2
+probable_hasta = 0.6
+
 [textos]
 proteger = "Tenga lista la protección que usa en su zona antes de la hora de inicio."
 vigilar = "Vuelva a revisar antes de dormir y tenga la protección a la mano."

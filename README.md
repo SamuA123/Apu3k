@@ -4,6 +4,25 @@ Asistente de heladas para **promotores agrarios de Áncash** (Cordillera Blanca 
 
 Vistas de la app: **Decisión** (¿protejo esta noche?, con «Escuchar resumen» y mensaje para WhatsApp), **Comparar** (dos lugares a la misma hora: temperatura, viento en km/h y humedad del modelo, y su diferencia), **3 noches**, **Parcelas**, **Mapa**, **Avisos** (enlace a los avisos oficiales de SENAMHI) e **Info**. La voz usa la del navegador (es-PE), sin claves ni servicios externos.
 
+### Pruébalo
+
+- **App web:** https://sierraclara.45-66-136-7.sslip.io (la misma app Streamlit, en el VPS con HTTPS).
+- **App Android:** [descargar sierra-clara.apk](https://sierraclara.45-66-136-7.sslip.io/descargar/sierra-clara.apk). Tiene pantalla de inicio simple: tarjeta de color
+  «ESTA NOCHE HIELA / PUEDE HELAR / NO HIELA», botones Escuchar, Enviar por WhatsApp y Actualizar, aviso diario por
+  notificación y último dato guardado sin señal. «Ver más detalles» abre la app web. Código y compilación en
+  [movil/](movil/README.md).
+
+**Instalar la APK:**
+
+1. En el celular Android, abra https://sierraclara.45-66-136-7.sslip.io/descargar/sierra-clara.apk y descargue el archivo.
+2. Ábralo desde las notificaciones o desde **Archivos → Descargas**.
+3. Si Android avisa que no puede instalar apps de origen desconocido, toque **Configuración** y active
+   **Permitir de esta fuente** para el navegador o la app de Archivos. Vuelva atrás y toque **Instalar**.
+4. Abra **Sierra Clara**, elija su pueblo y toque **Permitir** cuando pida mostrar avisos.
+
+Necesita Android 8.0 o más. Es una APK de prueba firmada con llave debug: Play Protect puede advertir que la app es
+desconocida; toque **Instalar de todas formas**.
+
 - **Video pitch:** [PENDIENTE: enlace]
 - **Integrantes:** [PENDIENTE]
 - **Reporte del producto:** [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md)

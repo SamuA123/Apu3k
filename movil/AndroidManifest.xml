@@ -18,15 +18,17 @@
         android:debuggable="true"
         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
 
-        <activity android:name=".MainActivity" android:exported="true"
+        <activity android:name=".InicioActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".AjustesActivity" android:exported="false" android:label="Ajustes" />
-        <activity android:name=".AlertaActivity" android:exported="false" android:label="Última alerta" />
+        <activity android:name=".PuebloActivity" android:exported="false" />
+        <activity android:name=".WebActivity" android:exported="false" android:label="Más detalles"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".AjustesActivity" android:exported="false" android:label="Opciones" />
 
         <receiver android:name=".AlarmaReceiver" android:exported="false" />
         <receiver android:name=".ArranqueReceiver" android:exported="true">
