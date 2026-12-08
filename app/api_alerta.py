@@ -7,7 +7,8 @@ Ejecutar desde la raíz del repositorio:
 
 Rutas (todas GET, CORS abierto, respuestas JSON UTF-8):
     /api/alerta?lugar=<id | nombre | lat,lon>[&noche=hoy|manana][&fecha=AAAA-MM-DD en --demo-offline]
-    /api/lugares   -> [{id, nombre, lat, lon}]  (las mismas parcelas que la app; en demo, las de ejemplo)
+    /api/lugares   -> [{id, nombre, lat, lon, calibrado, distancia_estacion_km, estacion}]
+                      (pueblos de app/comunidades.json y luego las parcelas de la app; en demo, las de ejemplo)
     /salud         -> {ok, version, modelo, calibrado, demo}
 Errores: {"error": código, "detalle": texto} con 400 / 404 / 422 (fuera de la zona) / 503 / 500.
 
@@ -39,6 +40,7 @@ VERSION = "1"
 PUERTO = 8502
 TTL_S = 3600.0
 NIVELES = {nu.PROTEGER: "Proteger", nu.VIGILAR: "Vigilar", nu.SIN_ALERTA: "Tranquilo", nu.SIN_DATOS: "Sin datos"}
+COMUNIDADES = Path(__file__).resolve().parent / "comunidades.json"
 LATLON = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")
 
 
@@ -63,13 +65,26 @@ class Servicio:
         self.cal, self.motivo_cal = cb.para_estos_pesos(cal, modelo.RUTA.name)
         self.ref = cb.cargar_referencia(self.cfg["lejos"]["percentil_vigilar"])
         self.casos, self.parcelas_demo = datos.casos_demo()
+        self.comunidades = json.loads(COMUNIDADES.read_text(encoding="utf-8"))["comunidades"] if COMUNIDADES.exists() else []
         self._mapas = {}             # clave del GFS -> (Y corregido, times); solo la última
         self._resp = {}              # (lugar, noche) -> (momento, dict)
         self._candado = threading.Lock()
 
     # --- lugares
     def lugares(self):
-        return self.parcelas_demo if self.demo else datos.leer_parcelas_seguro()[0]
+        """Pueblos de comunidades.json primero; después las parcelas de la app (en demo, las de ejemplo)."""
+        return self.comunidades + (self.parcelas_demo if self.demo else datos.leer_parcelas_seguro()[0])
+
+    def ficha(self, p):
+        """{id, nombre, lat, lon, calibrado, distancia_estacion_km, estacion}, con la misma regla que nucleo.evaluar."""
+        out = dict(id=p.get("id"), nombre=p["nombre"], lat=p["lat"], lon=p["lon"], calibrado=False,
+                   distancia_estacion_km=None, estacion=None)
+        c = nu.celda(p["lat"], p["lon"], self.static["wrf_lats"], self.static["wrf_lons"])
+        if c is None or self.cal is None:
+            return out
+        nombre, km = cb.estacion_cercana(self.cal, p["lat"], p["lon"])
+        conf = float(self.cal.dist[c]) < self.cfg["probabilidad"]["max_km_confiable"] and self.cal.prob_valida
+        return out | dict(calibrado=bool(conf), distancia_estacion_km=_r(km), estacion=nombre)
 
     def resolver(self, texto):
         texto = (texto or "").strip()
@@ -210,8 +225,7 @@ def manejador(servicio):
                 if ruta == "/salud":
                     return self._enviar(200, servicio.salud())
                 if ruta == "/api/lugares":
-                    return self._enviar(200, [dict(id=p.get("id"), nombre=p["nombre"], lat=p["lat"], lon=p["lon"])
-                                              for p in servicio.lugares()])
+                    return self._enviar(200, [servicio.ficha(p) for p in servicio.lugares()])
                 if ruta == "/api/alerta":
                     return self._enviar(200, servicio.alerta(q.get("lugar"), q.get("noche", "hoy").lower(),
                                                              q.get("fecha")))

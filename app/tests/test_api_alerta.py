@@ -54,6 +54,7 @@ def svc(monkeypatch):
     monkeypatch.setattr(cb, "cargar", lambda ruta=None: (None, "no hay archivo de calibración"))
     monkeypatch.setattr(cb, "cargar_referencia", lambda *a, **k: None)
     s = A.Servicio(reloj=lambda: AHORA)
+    s.comunidades = []                 # solo las parcelas falsas (los pueblos reales caen en otra celda)
     s.llamadas = llamadas
     return s
 
@@ -153,3 +154,17 @@ def test_demo_offline_usa_las_noches_guardadas(svc, monkeypatch):
     with pytest.raises(A.ErrorApi) as e:
         svc.alerta("p1", fecha="2026-01-01")
     assert e.value.http == 404
+
+
+def test_comunidades_reales_primero_y_con_ids_unicos(svc):
+    d = json.loads(A.COMUNIDADES.read_text(encoding="utf-8"))["comunidades"]
+    ids = [c["id"] for c in d]
+    assert ids[0] == "recuay" and len(set(ids)) == len(ids)
+    assert all(WLAT[0] <= c["lat"] <= WLAT[-1] and WLON[0] <= c["lon"] <= WLON[-1] for c in d)   # dentro de la grilla
+    svc.comunidades = d
+    assert [p["id"] for p in svc.lugares()][:len(d)] == ids and svc.resolver("Chavín de Huántar")["id"] == "chavin"
+
+
+def test_ficha_sin_calibracion(svc):
+    f = svc.ficha(LUGARES[0])
+    assert (f["id"], f["calibrado"], f["distancia_estacion_km"]) == ("p1", False, None)
