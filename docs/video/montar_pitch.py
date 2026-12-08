@@ -1,6 +1,6 @@
 """Monta el pitch final (≤ 5 min) con los tramos grabados por el equipo y el video de la demo.
 
-Orden: carátula (3 s) · tramo1 problema · tramo2 propuesta Sierra Clara · demo de la app · tramo3 modelo (con la figura
+Orden: carátula (3 s) · tramo1 problema · tramo2 propuesta Sierra Clara · demo de la app Android (--demo-web: la web) · tramo3 modelo (con la figura
 GFS 27 km → 3 km intercalada) · tramo4 validación (con la tabla de boletines intercalada) · tramo5 cierre · lámina final
 (4 s, repositorio e integrantes).
 
@@ -212,7 +212,10 @@ def placeholders(carpeta):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tramos", type=Path, default=TRAMOS_POR_DEFECTO, help="carpeta con tramo1.mp4 … tramo5.mp4")
-    ap.add_argument("--demo", type=Path, default=SALIDA / "demo_con_voz.mp4")
+    ap.add_argument("--demo", type=Path, default=None,
+                    help="video de la demo (por defecto salida/demo_movil.mp4, la app Android de grabar_movil.py)")
+    ap.add_argument("--demo-web", action="store_true",
+                    help="respaldo: usar salida/demo_con_voz.mp4 (la app web de grabar_demo.py)")
     ap.add_argument("--salida", type=Path, default=SALIDA / "pitch_final.mp4")
     ap.add_argument("--tope", type=float, default=295.0, help="duración máxima en segundos (4:55)")
     ap.add_argument("--score", default=SCORE, help="score que se muestra en la lámina del modelo")
@@ -220,6 +223,8 @@ def main():
     ap.add_argument("--modelo-srt", default="base", help="modelo de faster-whisper (base, small…)")
     ap.add_argument("--prueba", action="store_true", help="usa placeholders de color con tono (salida *_prueba)")
     a = ap.parse_args()
+    if a.demo is None:
+        a.demo = SALIDA / ("demo_con_voz.mp4" if a.demo_web else "demo_movil.mp4")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         sys.exit("Falta ffmpeg/ffprobe en el PATH")
 
@@ -284,7 +289,9 @@ def main():
             cues = []
             for nombre, ruta, ini, dur in marcas:
                 if nombre == "demo":
-                    srt_demo = a.demo.with_name("subtitulos.srt")
+                    srt_demo = a.demo.with_suffix(".srt")            # demo_movil.srt
+                    if not srt_demo.exists():
+                        srt_demo = a.demo.with_name("subtitulos.srt")  # demo_con_voz.mp4 (grabar_demo.py)
                     segs = _leer_srt(srt_demo) if srt_demo.exists() else []
                 else:
                     print(f"   transcribiendo {nombre}...")
