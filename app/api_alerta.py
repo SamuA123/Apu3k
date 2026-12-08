@@ -73,7 +73,9 @@ class Servicio:
     # --- lugares
     def lugares(self):
         """Pueblos de comunidades.json primero; después las parcelas de la app (en demo, las de ejemplo)."""
-        return self.comunidades + (self.parcelas_demo if self.demo else datos.leer_parcelas_seguro()[0])
+        ids = {c.get("id") for c in self.comunidades}
+        extra = self.parcelas_demo if self.demo else datos.leer_parcelas_seguro()[0]
+        return self.comunidades + [p for p in extra if p.get("id") not in ids]   # sin repetir pueblos precargados
 
     def ficha(self, p):
         """{id, nombre, lat, lon, calibrado, distancia_estacion_km, estacion}, con la misma regla que nucleo.evaluar."""

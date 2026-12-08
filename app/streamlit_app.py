@@ -314,8 +314,8 @@ def pagina_parcelas(static):
                 "que no cambian.", icon=":material/info:")
     st.caption(f"Zona cubierta: latitud {la.min():.2f} a {la.max():.2f}, longitud {lo.min():.2f} a {lo.max():.2f}.")
     if any(p.get("ejemplo") for p in lista):
-        st.info("Hay parcelas de ejemplo, no son lugares reales. Agregue las suyas y elimine estas.",
-                icon=":material/info:")
+        st.info("Hay lugares precargados (pueblos de la zona: la celda de 3 km del pueblo, no la de su chacra). "
+                "Agregue sus parcelas y elimine estos.", icon=":material/info:")
     for p in lista:
         with st.container(border=True):
             c = nu.celda(p["lat"], p["lon"], la, lo)
