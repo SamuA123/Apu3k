@@ -419,6 +419,20 @@ def mensaje(resultados, fecha, plantillas, descarga, notas=(), calibrado=False) 
     return "\n".join(out)
 
 
+def notas_estado(cfg, pasada, origen, calibrado) -> list[str]:
+    """Notas de estado del mensaje (las mismas en la app Streamlit y en api_alerta.py)."""
+    notas = [] if calibrado else ["Sin calibrar con estaciones: la mínima puede estar varios grados desviada."]
+    if cfg["revision_agronomica"] == "PENDIENTE":
+        notas.append("Umbrales pendientes de revisión agronómica.")
+    if pasada:
+        notas.append("Noche pasada, solo de demostración.")
+        if origen == "sin_red":
+            notas.append("Sin conexión: datos guardados del caso.")
+    elif origen == "respaldo":
+        notas.append("Con datos de respaldo: el pronóstico no es el más reciente.")
+    return notas
+
+
 def noches(desde_fecha: date, n: int) -> list[date]:
     return [desde_fecha + timedelta(days=k) for k in range(n)]
 

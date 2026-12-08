@@ -193,16 +193,7 @@ def mapa_minima(Y, times, claves, static, parcelas, cfg, cal=None):
 
 
 def notas_estado(cfg, modo, gfs, calibrado):
-    notas = [] if calibrado else ["Sin calibrar con estaciones: la mínima puede estar varios grados desviada."]
-    if cfg["revision_agronomica"] == "PENDIENTE":
-        notas.append("Umbrales pendientes de revisión agronómica.")
-    if modo == PASADA:
-        notas.append("Noche pasada, solo de demostración.")
-        if gfs.origen == "sin_red":
-            notas.append("Sin conexión: datos guardados del caso.")
-    elif gfs.origen == "respaldo":
-        notas.append("Con datos de respaldo: el pronóstico no es el más reciente.")
-    return notas
+    return nu.notas_estado(cfg, modo == PASADA, gfs.origen, calibrado)
 
 
 def compartir(resultados, fecha, cfg, descarga, notas, calibrado):
@@ -323,8 +314,8 @@ def pagina_parcelas(static):
                 "que no cambian.", icon=":material/info:")
     st.caption(f"Zona cubierta: latitud {la.min():.2f} a {la.max():.2f}, longitud {lo.min():.2f} a {lo.max():.2f}.")
     if any(p.get("ejemplo") for p in lista):
-        st.info("Hay parcelas de ejemplo, no son lugares reales. Agregue las suyas y elimine estas.",
-                icon=":material/info:")
+        st.info("Hay lugares precargados (pueblos de la zona: la celda de 3 km del pueblo, no la de su chacra). "
+                "Agregue sus parcelas y elimine estos.", icon=":material/info:")
     for p in lista:
         with st.container(border=True):
             c = nu.celda(p["lat"], p["lon"], la, lo)

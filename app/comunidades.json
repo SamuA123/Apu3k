@@ -1,0 +1,18 @@
+{
+  "nota": "Pueblos de la zona del modelo para la API (app/api_alerta.py). Donde el pueblo tiene estación SENAMHI se usan las coordenadas publicadas de la estación (metadatos públicos de los boletines DZ4); si no, el centro aproximado del pueblo. Es la celda de 3 km del pueblo, no la de cada chacra.",
+  "comunidades": [
+    {"id": "recuay", "nombre": "Recuay", "lat": -9.7293, "lon": -77.4537, "altura": 3431, "coordenadas": "estación SENAMHI Recuay"},
+    {"id": "catac", "nombre": "Cátac", "lat": -9.7995, "lon": -77.4300, "altura": null, "coordenadas": "centro del pueblo (aprox.); estación más cercana: Pachacoto"},
+    {"id": "pachacoto", "nombre": "Pachacoto (Cátac)", "lat": -9.8524, "lon": -77.4061, "altura": 3723, "coordenadas": "estación SENAMHI Pachacoto"},
+    {"id": "huaraz", "nombre": "Huaraz", "lat": -9.5278, "lon": -77.5278, "altura": null, "coordenadas": "centro del pueblo (aprox.)"},
+    {"id": "carhuaz", "nombre": "Carhuaz", "lat": -9.2817, "lon": -77.6450, "altura": null, "coordenadas": "centro del pueblo (aprox.)"},
+    {"id": "yungay", "nombre": "Yungay", "lat": -9.1419, "lon": -77.7500, "altura": 2466, "coordenadas": "estación SENAMHI Yungay"},
+    {"id": "caraz", "nombre": "Caraz", "lat": -9.0486, "lon": -77.8100, "altura": null, "coordenadas": "centro del pueblo (aprox.)"},
+    {"id": "chavin", "nombre": "Chavín de Huántar", "lat": -9.5860, "lon": -77.1753, "altura": 3140, "coordenadas": "estación SENAMHI Chavín"},
+    {"id": "chiquian", "nombre": "Chiquián", "lat": -10.1476, "lon": -77.1595, "altura": 3386, "coordenadas": "estación SENAMHI Chiquián"},
+    {"id": "aija", "nombre": "Aija", "lat": -9.7816, "lon": -77.6067, "altura": 3508, "coordenadas": "estación SENAMHI Aija"},
+    {"id": "pomabamba", "nombre": "Pomabamba", "lat": -8.8217, "lon": -77.4573, "altura": 2985, "coordenadas": "estación SENAMHI Pomabamba"},
+    {"id": "piscobamba", "nombre": "Piscobamba", "lat": -8.8704, "lon": -77.3507, "altura": 3290, "coordenadas": "estación SENAMHI Piscobamba II"},
+    {"id": "sihuas", "nombre": "Sihuas", "lat": -8.5667, "lon": -77.6500, "altura": 2716, "coordenadas": "estación SENAMHI Sihuas"}
+  ]
+}

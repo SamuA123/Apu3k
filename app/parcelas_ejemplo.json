@@ -1,5 +1,5 @@
 [
-  {"id": "ej1", "nombre": "EJEMPLO 1 (zona alta)", "lat": -10.12, "lon": -77.28, "altura": 4050, "ejemplo": true},
-  {"id": "ej2", "nombre": "EJEMPLO 2 (ladera)", "lat": -9.72, "lon": -77.46, "altura": 3300, "ejemplo": true},
-  {"id": "ej3", "nombre": "EJEMPLO 3 (valle)", "lat": -9.28, "lon": -77.65, "altura": null, "ejemplo": true}
+  {"id": "recuay", "nombre": "Recuay", "lat": -9.7293, "lon": -77.4537, "altura": 3431, "ejemplo": true},
+  {"id": "catac", "nombre": "Cátac", "lat": -9.7995, "lon": -77.43, "altura": null, "ejemplo": true},
+  {"id": "pachacoto", "nombre": "Pachacoto (Cátac)", "lat": -9.8524, "lon": -77.4061, "altura": 3723, "ejemplo": true}
 ]
