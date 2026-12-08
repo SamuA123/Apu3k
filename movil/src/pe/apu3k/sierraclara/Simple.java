@@ -60,12 +60,12 @@ final class Simple {
         }
     }
 
-    static String icono(JSONObject j) {
+    static int icono(JSONObject j) {
         switch (color(j)) {
-            case ROJO: return "❄";
-            case AMBAR: return "⚠";
-            case VERDE: return "✔";
-            default: return "?";
+            case ROJO: return R.drawable.ic_estado_hiela;
+            case AMBAR: return R.drawable.ic_estado_puede;
+            case VERDE: return R.drawable.ic_estado_tranquilo;
+            default: return R.drawable.ic_estado_sin_datos;
         }
     }
 
