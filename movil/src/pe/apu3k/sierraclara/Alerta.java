@@ -191,12 +191,18 @@ public final class Alerta {
     }
 
     static void notificar(Context c, String titulo, String texto, String largo, int id) {
+        notificar(c, titulo, texto, largo, id, Marca.AZUL);
+    }
+
+    static void notificar(Context c, String titulo, String texto, String largo, int id, int color) {
         canal(c);
         Intent abrir = new Intent(c, InicioActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, id, abrir,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CANAL)
-                .setSmallIcon(android.R.drawable.stat_sys_warning)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setColor(color)
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.getResources(), R.mipmap.ic_launcher))
                 .setContentTitle(titulo)
                 .setContentText(texto)
                 .setStyle(new Notification.BigTextStyle().bigText(largo == null || largo.isEmpty() ? texto : texto + "\n\n" + largo))
@@ -223,7 +229,8 @@ public final class Alerta {
         String fr = Simple.frio(j);
         String texto = (fr.isEmpty() ? "" : fr.replace(", a las", " a las").replace(", a la", " a la") + ". ")
                 + Simple.consejo(j) + ".";
-        notificar(c, "Sierra Clara: " + Simple.titulo(j, false) + " en " + Simple.pueblo(j, nombreVisible(c)), texto, null, 1);
+        notificar(c, "Sierra Clara: " + Simple.titulo(j, false) + " en " + Simple.pueblo(j, nombreVisible(c)), texto, null, 1,
+                Simple.fondo(j));
     }
 
     // --- Aviso diario ----------------------------------------------------------------------------

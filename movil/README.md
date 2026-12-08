@@ -30,6 +30,13 @@ hiela en su pueblo, lo lee en voz alta y avisa cada tarde por notificación. El 
 - **Aviso diario:** a la hora elegida consulta `GET {API}/api/alerta?lugar=<id>&noche=hoy` y notifica con palabras
   simples, por ejemplo «Sierra Clara: ESTA NOCHE HIELA en Recuay — Lo más frío: 1 grado a las 5 de la mañana. Proteja
   sus plantas.». Vuelve a programarse al reiniciar el celular.
+- **Identidad visual:**
+  - Paleta andina sobria: azul noche `#14213D`, blanco glaciar `#F7F9FC`, ocre `#C8873A`, verde puna `#2F6B3A`, rojo
+    helada `#B3261E` y ámbar `#E0A100` (con letra oscura).
+  - Barra superior con el logo (montaña nevada de dos picos con estrella), «Sierra Clara» y «Alerta de heladas ·
+    Cordillera Blanca». Debajo, una franja textil de rombos tipo tocapu.
+  - Tarjetas con esquinas de 24 dp, silueta de montaña tenue y, en rojo, un copo tenue.
+  - Ícono adaptable y notificación con ícono propio (`res/drawable/ic_notif.xml`) y color según el nivel.
 - Los textos usan sp, así que respetan el tamaño de letra del sistema. El texto base es de 20 sp o más, el estado de
   40 sp y los botones miden 64–72 dp.
 - **Sin dependencias:** Java y el framework de Android, sin AndroidX ni Gradle. Mínimo Android 8.0 (API 26). En

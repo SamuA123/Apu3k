@@ -11,7 +11,7 @@ import android.widget.TextView;
 /** Piezas de interfaz grandes y de alto contraste, armadas en código. Los tamaños van en sp: respetan la letra del
  *  sistema. */
 final class Ui {
-    static final int TINTA = 0xFF12263A, FONDO = 0xFFFFFFFF, SUAVE = 0xFFE8EEF4;
+    static final int TINTA = Marca.AZUL, FONDO = Marca.GLACIAR, SUAVE = 0xFFE4EAF3;
 
     private Ui() {}
 
@@ -54,7 +54,7 @@ final class Ui {
         b.setAllCaps(false);
         b.setTextColor(letra);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(redondo(c, fondo, fondo == FONDO ? TINTA : 0));
+        b.setBackground(redondo(c, fondo, fondo == FONDO ? Marca.OCRE : 0));
         b.setMinHeight(dp(c, altoDp));
         b.setGravity(Gravity.CENTER);
         int p = dp(c, 12);

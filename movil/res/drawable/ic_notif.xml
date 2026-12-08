@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono de notificación: montaña nevada de 2 picos y un copo pequeño. Monocromo blanco sobre transparente. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M1,21 L8.5,7 L12,12.5 L15.5,8 L23,21 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.1" android:strokeLineCap="round"
+        android:pathData="M19,1.2 L19,6.8 M16.6,2.6 L21.4,5.4 M16.6,5.4 L21.4,2.6" />
+</vector>

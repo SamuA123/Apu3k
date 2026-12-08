@@ -35,15 +35,22 @@ public class PuebloActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setTitle("Sierra Clara");
+        Marca.barra(this);
         LinearLayout col = Ui.columna(this);
+        android.widget.ImageView ilus = new android.widget.ImageView(this);
+        ilus.setImageResource(R.drawable.ic_logo);
+        ilus.setBackground(Marca.tarjeta(this, Marca.AZUL, false));
+        int q = Ui.dp(this, 12);
+        ilus.setPadding(q, q, q, q);
+        ilus.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        col.addView(ilus, new LinearLayout.LayoutParams(-1, Ui.dp(this, 120)));
         col.addView(Ui.texto(this, "¿Dónde está su chacra?", 32, true));
 
         String actual = Alerta.get(this, Alerta.LUGAR);
         boolean yaEligio = Alerta.prefs(this).getBoolean(Alerta.ELEGIDO, false);
         boolean esChacra = yaEligio && Alerta.esCoordenada(actual);
         Button ubicacion = Ui.boton(this, (esChacra ? "✔  " : "") + "📍  Usar mi ubicación (estoy en mi chacra)", 80,
-                0xFF1E7E34, Ui.FONDO, 24);
+                Marca.PUNA, 0xFFFFFFFF, 24);
         ubicacion.setOnClickListener(v -> usarUbicacion());
         col.addView(ubicacion);
         estado = Ui.texto(this, "", 20, true);
@@ -53,13 +60,18 @@ public class PuebloActivity extends Activity {
         for (String[] p : Simple.PUEBLOS) {
             boolean este = yaEligio && p[0].equals(actual);
             Button bt = Ui.boton(this, (este ? "✔  " : "") + p[1], 72, este ? Ui.TINTA : Ui.SUAVE,
-                    este ? Ui.FONDO : Ui.TINTA, 24);
+                    este ? 0xFFFFFFFF : Ui.TINTA, 24);
             bt.setOnClickListener(v -> guardar(p[0], p[1]));
             col.addView(bt);
         }
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
-        setContentView(sv);
+        LinearLayout raiz = new LinearLayout(this);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setBackgroundColor(Marca.GLACIAR);
+        raiz.addView(Marca.franja(this));
+        raiz.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(raiz);
     }
 
     @Override

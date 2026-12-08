@@ -41,6 +41,7 @@ public class WebActivity extends Activity {
             }
         });
         setContentView(web);
+        Marca.barra(this);
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
     }
 

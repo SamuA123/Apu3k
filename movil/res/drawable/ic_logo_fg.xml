@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Primer plano del ícono adaptable (108 dp, zona segura de 66 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="24" android:translateY="22" android:scaleX="2.5" android:scaleY="2.5">
+        <path android:fillColor="#FFB9C8DE" android:pathData="M1,21 L8.5,7 L12,12.5 L15.5,8 L23,21 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M8.5,7 L10.6,10.9 L9.6,10.4 L8.6,11.3 L7.6,10.4 L6.5,10.8 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M15.5,8 L17.4,10.9 L16.4,10.5 L15.5,11.2 L14.6,10.5 L13.8,10.6 Z" />
+        <path android:fillColor="#FFC8873A" android:pathData="M18.5,1.3 L19.25,2.75 L20.7,3.5 L19.25,4.25 L18.5,5.7 L17.75,4.25 L16.3,3.5 L17.75,2.75 Z" />
+    </group>
+</vector>

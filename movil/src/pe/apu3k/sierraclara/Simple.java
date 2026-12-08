@@ -71,9 +71,9 @@ final class Simple {
 
     static int fondo(JSONObject j) {
         switch (color(j)) {
-            case ROJO: return 0xFFB71C1C;
-            case AMBAR: return 0xFFFFB300;
-            case VERDE: return 0xFF1B5E20;
+            case ROJO: return Marca.ROJO;
+            case AMBAR: return Marca.AMBAR;
+            case VERDE: return Marca.PUNA;
             default: return 0xFF546E7A;
         }
     }

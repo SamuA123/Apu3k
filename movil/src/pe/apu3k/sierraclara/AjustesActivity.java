@@ -28,6 +28,7 @@ public class AjustesActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Marca.barra(this);
         LinearLayout col = Ui.columna(this);
 
         col.addView(Ui.texto(this, "Pueblo (id; mejor use «Cambiar pueblo» en el inicio)", 16, true));
@@ -110,7 +111,7 @@ public class AjustesActivity extends Activity {
         Alerta.notificar(this, "Sierra Clara (prueba): ESTA NOCHE HIELA en " + (l.isEmpty() ? "su pueblo" : l),
                 "Lo más frío: 1 grado a las 5 de la mañana. Proteja sus plantas.",
                 "Es un ejemplo para probar los avisos. El aviso de verdad llega cada día a las " + hora.getText()
-                        + ".", 2);
+                        + ".", 2, Marca.ROJO);
     }
 
     private void consultarAhora() {
