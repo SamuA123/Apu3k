@@ -25,7 +25,8 @@ import java.util.TimeZone;
 public final class Alerta {
     static final String PREFS = "sierra_clara";
     static final String URL_APP = "url_app", URL_API = "url_api", LUGAR = "lugar", HORA = "hora";
-    static final String ULTIMA_JSON = "ultima_json", ULTIMA_TS = "ultima_ts";
+    static final String ULTIMA_JSON = "ultima_json", ULTIMA_TS = "ultima_ts", ELEGIDO = "pueblo_elegido";
+    static final String HOY = "hoy", MANANA = "manana";
     static final String DEF_APP = "http://192.168.18.87:8501", DEF_API = "http://192.168.18.87:8502";
     static final String DEF_LUGAR = "recuay", DEF_HORA = "17:30";
     static final String CANAL = "alertas";
@@ -84,11 +85,32 @@ public final class Alerta {
 
     /** Consulta la alerta de esta noche y la guarda (JSON y hora de la consulta). */
     static JSONObject consultar(Context c) throws Exception {
-        String url = sinBarra(get(c, URL_API)) + "/api/alerta?lugar=" + URLEncoder.encode(get(c, LUGAR).trim(), "UTF-8");
+        return consultar(c, HOY);
+    }
+
+    /** Consulta la noche pedida ("hoy" o "manana") y la guarda por separado, con la hora de la consulta. */
+    static JSONObject consultar(Context c, String noche) throws Exception {
+        String url = sinBarra(get(c, URL_API)) + "/api/alerta?lugar=" + URLEncoder.encode(get(c, LUGAR).trim(), "UTF-8")
+                + "&noche=" + noche;
         String cuerpo = get(url);
         JSONObject j = new JSONObject(cuerpo);
-        prefs(c).edit().putString(ULTIMA_JSON, cuerpo).putLong(ULTIMA_TS, System.currentTimeMillis()).apply();
+        String k = HOY.equals(noche) ? "" : "_" + noche;
+        prefs(c).edit().putString(ULTIMA_JSON + k, cuerpo).putLong(ULTIMA_TS + k, System.currentTimeMillis())
+                .putString(ULTIMA_JSON + k + "_lugar", get(c, LUGAR)).apply();
         return j;
+    }
+
+    /** Última respuesta guardada de esa noche para el pueblo actual, o null. */
+    static JSONObject guardada(Context c, String noche) {
+        String k = HOY.equals(noche) ? "" : "_" + noche;
+        String cuerpo = prefs(c).getString(ULTIMA_JSON + k, null);
+        String lugar = prefs(c).getString(ULTIMA_JSON + k + "_lugar", get(c, LUGAR));
+        if (cuerpo == null || !lugar.equals(get(c, LUGAR))) return null;
+        try { return new JSONObject(cuerpo); } catch (Exception e) { return null; }
+    }
+
+    static long guardadaTs(Context c, String noche) {
+        return prefs(c).getLong(ULTIMA_TS + (HOY.equals(noche) ? "" : "_" + noche), 0);
     }
 
     /** [{id, nombre}] de /api/lugares, como pares {id, nombre}. */
@@ -137,7 +159,7 @@ public final class Alerta {
 
     static void notificar(Context c, String titulo, String texto, String largo, int id) {
         canal(c);
-        Intent abrir = new Intent(c, AlertaActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent abrir = new Intent(c, InicioActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, id, abrir,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CANAL)
@@ -156,12 +178,19 @@ public final class Alerta {
     /** Consulta y notifica; si falla, avisa que no hubo datos nuevos (y desde cuándo es la última). */
     static void consultarYNotificar(Context c) {
         try {
-            JSONObject j = consultar(c);
-            notificar(c, titulo(j), linea(j), j.optString("mensaje", ""), 1);
+            notificarSimple(c, consultar(c, HOY));
         } catch (Exception e) {
-            notificar(c, "Sierra Clara: no se pudo consultar", "Sin datos nuevos (" + e.getMessage() + ")",
-                    "Abra la app para ver la última alerta guardada y su fecha.", 1);
+            notificar(c, "Sierra Clara: sin señal", "No se pudo ver el pronóstico de esta noche.",
+                    "Abra la app para ver el último dato guardado.", 1);
         }
+    }
+
+    /** "Sierra Clara: ESTA NOCHE HIELA en Recuay" + "Lo más frío: 1 grado a las 5 de la mañana. Proteja sus plantas." */
+    static void notificarSimple(Context c, JSONObject j) {
+        String fr = Simple.frio(j);
+        String texto = (fr.isEmpty() ? "" : fr.replace(", a las", " a las").replace(", a la", " a la") + ". ")
+                + Simple.consejo(j) + ".";
+        notificar(c, "Sierra Clara: " + Simple.titulo(j, false) + " en " + Simple.pueblo(j, get(c, LUGAR)), texto, null, 1);
     }
 
     // --- Aviso diario ----------------------------------------------------------------------------
