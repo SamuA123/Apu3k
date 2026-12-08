@@ -27,7 +27,7 @@ public final class Alerta {
     static final String URL_APP = "url_app", URL_API = "url_api", LUGAR = "lugar", HORA = "hora";
     static final String ULTIMA_JSON = "ultima_json", ULTIMA_TS = "ultima_ts", ELEGIDO = "pueblo_elegido";
     static final String HOY = "hoy", MANANA = "manana";
-    static final String DEF_APP = "http://192.168.18.87:8501", DEF_API = "http://192.168.18.87:8502";
+    static final String DEF_APP = "https://sierraclara.45-66-136-7.sslip.io", DEF_API = "https://sierraclara.45-66-136-7.sslip.io";
     static final String DEF_LUGAR = "recuay", DEF_HORA = "17:30";
     static final String CANAL = "alertas";
     static final TimeZone LIMA = TimeZone.getTimeZone("America/Lima");
