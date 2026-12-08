@@ -10,6 +10,8 @@ Rutas (todas GET, CORS abierto, respuestas JSON UTF-8):
     /api/lugares   -> [{id, nombre, lat, lon, calibrado, distancia_estacion_km, estacion}]
                       (pueblos de app/comunidades.json y luego las parcelas de la app; en demo, las de ejemplo)
     /salud         -> {ok, version, modelo, calibrado, demo}
+Campos en lenguaje simple (nucleo.textos_simples): titulo_simple, accion_simple, color, hora_palabras,
+tmin_palabras, probabilidad_palabras, dia_palabras y frase_simple (para voz, WhatsApp y notificación).
 Errores: {"error": código, "detalle": texto} con 400 / 404 / 422 (fuera de la zona) / 503 / 500.
 
 Usa exactamente la cadena de la app Streamlit: datos.gfs_actual (Open-Meteo, con su caché y respaldo),
@@ -162,11 +164,12 @@ class Servicio:
             r = nu.evaluar(p, Y, times, self.static, claves, self.cfg, desde, self.cal, self.ref)
             if r.nivel == nu.FUERA:
                 raise ErrorApi(422, "fuera_de_zona", f"«{p['nombre']}» está fuera de la zona del modelo (Cordillera Blanca).")
-            out = self._json(p, r, f, g)
+            cuando = "fecha" if self.demo else ("hoy" if noche == "hoy" else "manana")
+            out = self._json(p, r, f, g, cuando)
             self._resp[clave] = (time.monotonic(), out)
             return out
 
-    def _json(self, p, r, f, g):
+    def _json(self, p, r, f, g, cuando="hoy"):
         conf = bool(r.cal and r.cal["confiable"])
         if self.demo:
             descarga = "archivo de una noche pasada"
@@ -188,7 +191,7 @@ class Servicio:
             avisos=list(r.avisos), mensaje=texto, origen_datos=g.origen,
             gfs_descargado_utc=g.descargado.astimezone(timezone.utc).isoformat(timespec="seconds"),
             generado_utc=self.reloj().astimezone(timezone.utc).isoformat(timespec="seconds"),
-            modelo=modelo.NOMBRE, demo=self.demo)
+            modelo=modelo.NOMBRE, demo=self.demo, **nu.textos_simples(r, f, cuando, self.cfg))
 
     def salud(self):
         return dict(ok=True, version=VERSION, modelo=modelo.NOMBRE, calibrado=self.cal is not None,
