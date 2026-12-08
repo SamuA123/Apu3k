@@ -38,14 +38,19 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
             finish();
             return;
         }
-        setTitle("Sierra Clara");
+        Marca.barra(this);
         Alerta.canal(this);
         Alerta.programar(this);
         tts = new TextToSpeech(this, this);
         col = Ui.columna(this);
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
-        setContentView(sv);
+        LinearLayout raiz = new LinearLayout(this);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setBackgroundColor(Marca.GLACIAR);
+        raiz.addView(Marca.franja(this));
+        raiz.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(raiz);
     }
 
     @Override
@@ -128,9 +133,7 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
 
     // --- Pantalla ----------------------------------------------------------------------------------
     private String nombrePueblo() {
-        String id = Alerta.get(this, Alerta.LUGAR);
-        for (String[] p : Simple.PUEBLOS) if (p[0].equals(id)) return p[1];
-        return id;
+        return Alerta.nombreVisible(this);
     }
 
     private void dibujar() {
@@ -159,13 +162,13 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
         tarjeta.setLayoutParams(lp);
         if (actual != null) {
             int fondo = Simple.fondo(actual), letra = Simple.letra(actual);
-            tarjeta.setBackground(Ui.redondo(this, fondo, 0));
+            tarjeta.setBackground(Marca.tarjeta(this, fondo, Simple.ROJO.equals(Simple.color(actual))));
             tarjeta.addView(centrado(Simple.icono(actual), 64, true, letra));
             tarjeta.addView(centrado(Simple.titulo(actual, manana), 40, true, letra));
             tarjeta.addView(centrado(Simple.consejo(actual), 28, false, letra));
             tarjeta.setContentDescription(Simple.titulo(actual, manana) + ". " + Simple.consejo(actual));
         } else {
-            tarjeta.setBackground(Ui.redondo(this, 0xFF546E7A, 0));
+            tarjeta.setBackground(Marca.tarjeta(this, 0xFF546E7A, false));
             tarjeta.addView(centrado(cargando ? "…" : "?", 64, true, 0xFFFFFFFF));
             tarjeta.addView(centrado(cargando ? "Buscando el pronóstico" : "SIN DATOS", 34, true, 0xFFFFFFFF));
             if (!cargando) tarjeta.addView(centrado("No hay señal. Toque «Actualizar» cuando tenga señal.", 22,
@@ -178,6 +181,8 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
             if (!fr.isEmpty()) col.addView(Ui.texto(this, fr, 28, true));
             String pr = Simple.probabilidad(actual);
             if (!pr.isEmpty()) col.addView(Ui.texto(this, pr, 24, false));
+            String nt = Simple.nota(actual);
+            if (!nt.isEmpty()) col.addView(Ui.texto(this, nt, 20, false));
         }
 
         if (deCache && actual != null) {
@@ -192,10 +197,10 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
         }
         if (cargando) col.addView(Ui.texto(this, "Actualizando…", 20, false));
 
-        Button escuchar = Ui.boton(this, "🔊  Escuchar", 72, Ui.TINTA, Ui.FONDO, 24);
+        Button escuchar = Ui.boton(this, "🔊  Escuchar", 72, Ui.TINTA, 0xFFFFFFFF, 24);
         escuchar.setOnClickListener(v -> escuchar());
         col.addView(escuchar);
-        Button enviar = Ui.boton(this, "📤  Enviar por WhatsApp", 72, 0xFF1E7E34, Ui.FONDO, 24);
+        Button enviar = Ui.boton(this, "📤  Enviar por WhatsApp", 72, Marca.PUNA, 0xFFFFFFFF, 24);
         enviar.setOnClickListener(v -> enviar());
         col.addView(enviar);
         Button act = Ui.boton(this, "🔄  Actualizar", 72, Ui.SUAVE, Ui.TINTA, 24);
@@ -241,7 +246,7 @@ public class InicioActivity extends Activity implements TextToSpeech.OnInitListe
         StringBuilder b = new StringBuilder();
         String fs = Simple.s(actual, "frase_simple");
         if (!fs.isEmpty()) {
-            b.append(Simple.cuando(actual, manana)).append(". ").append(fs.replaceFirst("^Sierra Clara: ", "")).append(" ");
+            b.append(Simple.cuando(actual, manana)).append(". ").append(Simple.limpiar(actual, fs).replaceFirst("^Sierra Clara: ", "")).append(" ");
         } else {
             b.append(Simple.pueblo(actual, nombrePueblo())).append(". ").append(Simple.cuando(actual, manana)).append(". ");
             b.append(Simple.titulo(actual, manana).toLowerCase(new Locale("es"))).append(". ");

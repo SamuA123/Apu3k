@@ -3,8 +3,15 @@
 App para personas de la sierra con poca costumbre tecnológica: dice en grande y con palabras simples si esta noche
 hiela en su pueblo, lo lee en voz alta y avisa cada tarde por notificación. El detalle (mapa y horas) abre la app web.
 
-- **Primer uso:** «¿Dónde está su chacra?», con los 13 pueblos en botones grandes (un toque). Después pide el
-  permiso de avisos con una frase clara.
+- **Primer uso:** «¿Dónde está su chacra?». Arriba está el botón «📍 Usar mi ubicación (estoy en mi chacra)»:
+  - Toma una sola lectura de ubicación, con 20 s como máximo.
+  - La guarda como `lugar="lat,lon"` con el nombre «Mi chacra».
+  - Si queda fuera de la zona (la API responde 422), lo explica y pide elegir el pueblo más cercano.
+
+  Debajo están los 13 pueblos en botones grandes, que se eligen con un toque. Después pide el permiso de avisos con
+  una frase clara. Lo mismo aparece en «Cambiar pueblo».
+- Si el lugar está lejos de una estación (`calibrado=false`), la tarjeta agrega «Lejos de una estación del SENAMHI:
+  dato menos seguro.».
 - **Inicio:** una tarjeta grande con color, ícono y palabras: rojo «ESTA NOCHE HIELA · Proteja sus plantas», ámbar
   «PUEDE HELAR · Esté atento», verde «NO HIELA · Noche tranquila» y gris «Sin datos». Debajo, «Lo más frío: 2 grados,
   a las 5 de la mañana» y, si corresponde, «Helada probable», sin decimales ni porcentajes. Tiene selector
@@ -23,6 +30,13 @@ hiela en su pueblo, lo lee en voz alta y avisa cada tarde por notificación. El 
 - **Aviso diario:** a la hora elegida consulta `GET {API}/api/alerta?lugar=<id>&noche=hoy` y notifica con palabras
   simples, por ejemplo «Sierra Clara: ESTA NOCHE HIELA en Recuay — Lo más frío: 1 grado a las 5 de la mañana. Proteja
   sus plantas.». Vuelve a programarse al reiniciar el celular.
+- **Identidad visual:**
+  - Paleta andina sobria: azul noche `#14213D`, blanco glaciar `#F7F9FC`, ocre `#C8873A`, verde puna `#2F6B3A`, rojo
+    helada `#B3261E` y ámbar `#E0A100` (con letra oscura).
+  - Barra superior con el logo (montaña nevada de dos picos con estrella), «Sierra Clara» y «Alerta de heladas ·
+    Cordillera Blanca». Debajo, una franja textil de rombos tipo tocapu.
+  - Tarjetas con esquinas de 24 dp, silueta de montaña tenue y, en rojo, un copo tenue.
+  - Ícono adaptable y notificación con ícono propio (`res/drawable/ic_notif.xml`) y color según el nivel.
 - Los textos usan sp, así que respetan el tamaño de letra del sistema. El texto base es de 20 sp o más, el estado de
   40 sp y los botones miden 64–72 dp.
 - **Sin dependencias:** Java y el framework de Android, sin AndroidX ni Gradle. Mínimo Android 8.0 (API 26). En
