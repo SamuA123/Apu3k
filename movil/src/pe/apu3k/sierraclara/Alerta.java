@@ -26,7 +26,7 @@ public final class Alerta {
     static final String PREFS = "sierra_clara";
     static final String URL_APP = "url_app", URL_API = "url_api", LUGAR = "lugar", HORA = "hora";
     static final String ULTIMA_JSON = "ultima_json", ULTIMA_TS = "ultima_ts";
-    static final String DEF_APP = "http://192.168.18.8:8501", DEF_API = "http://192.168.18.8:8502";
+    static final String DEF_APP = "http://192.168.18.87:8501", DEF_API = "http://192.168.18.87:8502";
     static final String DEF_LUGAR = "recuay", DEF_HORA = "17:30";
     static final String CANAL = "alertas";
     static final TimeZone LIMA = TimeZone.getTimeZone("America/Lima");
