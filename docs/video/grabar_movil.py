@@ -377,13 +377,13 @@ def fondo_base():
     d = ImageDraw.Draw(im)
     for y in range(H):
         a = y / H
-        d.line([(0, y), (W, y)], fill=(int(20 + (10 - 20) * a), int(33 + (19 - 33) * a), int(61 + (36 - 61) * a)))
+        d.line([(0, y), (W, y)], fill=(int(46 + (28 - 46) * a), int(74 + (46 - 74) * a), int(122 + (84 - 122) * a)))
     capa = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     c = ImageDraw.Draw(capa)
     c.polygon([(0, H), (0, 820), (260, 690), (420, 780), (700, 560), (930, 760), (1180, 600), (1420, 740),
-               (1640, 640), (1920, 780), (1920, H)], fill=(36, 54, 92, 120))
+               (1640, 640), (1920, 780), (1920, H)], fill=(78, 108, 160, 110))
     c.polygon([(0, H), (0, 900), (380, 800), (640, 880), (980, 740), (1300, 870), (1600, 790), (1920, 880),
-               (1920, H)], fill=(28, 44, 78, 160))
+               (1920, H)], fill=(60, 88, 136, 150))
     im = Image.alpha_composite(im.convert("RGBA"), capa)
     d = ImageDraw.Draw(im)
     _rombos(d, 0, 12, W)
@@ -415,7 +415,7 @@ def fondo_tarjeta(ruta, qr=None):
     d = ImageDraw.Draw(im)
     for y in range(H):
         a = y / H
-        d.line([(0, y), (W, y)], fill=(int(20 + (10 - 20) * a), int(33 + (19 - 33) * a), int(61 + (36 - 61) * a)))
+        d.line([(0, y), (W, y)], fill=(int(46 + (28 - 46) * a), int(74 + (46 - 74) * a), int(122 + (84 - 122) * a)))
     _rombos(d, 0, 12, W)
     _rombos(d, H - 12, 12, W)
     if qr:
@@ -468,7 +468,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Sub,Segoe UI Semibold,38,{BLANCO},{BLANCO},&H00000000,&HA0101828,0,0,0,0,100,100,0,0,4,16,0,2,60,60,40,1
+Style: Sub,Segoe UI Semibold,46,{BLANCO},{BLANCO},&H00301A10,&H96000000,-1,0,0,0,100,100,0,0,1,3,2,2,60,60,34,1
 Style: Paso,Segoe UI Semibold,30,{OCRE_ASS},{OCRE_ASS},&H00000000,&H00000000,-1,0,0,0,100,100,3,0,1,0,0,7,0,0,0,1
 Style: Titular,Segoe UI,72,{BLANCO},{BLANCO},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
 Style: Apoyo,Segoe UI,40,{CREMA_ASS},{CREMA_ASS},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
@@ -609,7 +609,12 @@ def montar(escenas, clips, datos):
                     "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac",
                     "-b:a", "192k", "-movflags", "+faststart", "final.mp4"], check=True, cwd=tmp)
     final = SALIDA / "demo_movil.mp4"
-    os.replace(tmp / "final.mp4", final)
+    try:
+        os.replace(tmp / "final.mp4", final)
+    except PermissionError:                     # el video anterior está abierto en un reproductor
+        final = SALIDA / "demo_movil_nuevo.mp4"
+        os.replace(tmp / "final.mp4", final)
+        print(f"AVISO: demo_movil.mp4 está abierto; se guardó como {final.name}")
     return final
 
 
