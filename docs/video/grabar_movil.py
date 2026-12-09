@@ -3,8 +3,8 @@
 Salida: docs/video/salida/demo_movil.mp4 (1920x1080, 30 fps, voz es-PE y subtítulos) y demo_movil.srt.
 
 Uso (desde la raíz del repositorio; ffmpeg y ffprobe en el PATH; el celular desbloqueado y enchufado):
-    uv run --no-project --with edge-tts --with pillow python docs/video/grabar_movil.py -s 192.168.18.15:36043
-    (o:  python -m pip install edge-tts pillow  y  python docs/video/grabar_movil.py -s <serie>)
+    uv run --no-project --with edge-tts --with pillow --with qrcode python docs/video/grabar_movil.py -s 192.168.18.15:36043
+    (o:  python -m pip install edge-tts pillow qrcode  y  python docs/video/grabar_movil.py -s <serie>)
 Opciones: --adb <ruta a adb.exe>, --solo-montar (reusa los clips de salida/movil_clips), --api <URL del servicio>.
 
 Cómo graba: por escena, `adb shell screenrecord` (un clip corto, < 180 s) mientras se maneja la app con
@@ -18,6 +18,7 @@ screenrecord no graba el audio del celular: la narración explica el botón Escu
 import argparse
 import asyncio
 import json
+import math
 import os
 import re
 import shutil
@@ -325,97 +326,26 @@ def escribir_srt(escenas, ruta, retardo=0.4):
     ruta.write_text("\n".join(filas), encoding="utf-8")
 
 
-# --- Subtítulos animados, gancho y tarjeta final (estilo de vidauto: captions.py y recetas/recorrido.py) ---
-BLANCO, AMARILLO, OSCURO = "&H00FFFFFF", "&H0000E5FF", "&H003D2114"   # ASS: &HAABBGGRR
-OCRE_ASS = "&H003A87C8"
-GANCHO = "¿HIELA ESTA NOCHE?"
+# --- Montaje (diseño del pitch) ------------------------------------------------------------------------
+# Celular a la izquierda con marco y sombra; a la derecha, titular y dato de cada escena animados; subtítulos
+# abajo en frases; transiciones cruzadas entre escenas; intro corta; cierre con código QR; barra de progreso.
+# Del estilo de vidauto (render.py) se conserva el volumen normalizado a -14 LUFS.
+# Tramos útiles de cada clip (s del clip crudo), elegidos mirando los cuadros de esta grabación: se quitan los
+# tiempos muertos de uiautomator para que la pantalla vaya al ritmo de la voz. Sin entrada: todo el clip.
+CORTES = {"pueblo": [(3.0, 5.0), (9.0, 14.5)], "pachacoto": [(7.5, 10.5), (17.5, 99)],
+          "opciones": [(3.0, 4.5), (9.5, 15.0)], "detalles": [(3.0, 6.0), (8.5, 10.5), (11.0, 99)]}
+TEL_H2 = 860                                    # alto de la pantalla del celular en el lienzo
+TEL_W2 = round(TEL_H2 * 1080 / 2340)
+TEL_X, TEL_Y = 600 - TEL_W2 // 2, 62            # esquina de la pantalla
+PANEL_X = 980                                   # inicio del panel derecho
+XFADE = 0.35
+INTRO = 2.6
+BLANCO, OSCURO = "&H00FFFFFF", "&H003D2114"     # ASS: &HAABBGGRR
+CREMA_ASS, OCRE_ASS = "&H00DDEBF4", "&H003A87C8"
+PILDORA = {"verde": ("&H003E6B40", "NO HIELA"), "ambar": ("&H0000B4F0", "PUEDE HELAR"),
+           "rojo": ("&H002B2BC0", "ESTA NOCHE HIELA"), "gris": ("&H00808080", "SIN DATOS")}
 
 
-def _ass_ts(t):
-    cs = int(round(max(0.0, t) * 100))
-    h, cs = divmod(cs, 360000)
-    m, cs = divmod(cs, 6000)
-    sg, cs = divmod(cs, 100)
-    return f"{h}:{m:02d}:{sg:02d}.{cs:02d}"
-
-
-def _palabras_con_puntuacion(e):
-    """Palabras de edge-tts con su tiempo y la puntuación que las sigue en el texto (para cortar los grupos)."""
-    pal = e["palabras"] or [(w, 0, e["voz"]) for w in e["texto"].split()]
-    out, cur = [], 0
-    for w, a, b in pal:
-        i = e["texto"].find(w, cur)
-        cur = i + len(w) if i >= 0 else cur
-        sig = e["texto"][cur:cur + 1] if i >= 0 else ""
-        out.append(dict(word=w + (sig if sig in ".,;:?!" else ""), start=a, end=b))
-    return out
-
-
-def escribir_ass(escenas, ruta, retardo=0.4, max_palabras=3):
-    """Grupos de 2-3 palabras en mayúsculas con la palabra que se dice en amarillo y un pequeño rebote al entrar
-    (como vidauto/captions.py), en el panel derecho para no tapar el celular; gancho fijo a la izquierda y
-    tarjeta final con velo oscuro."""
-    der_l = W // 2 + round(TEL_H * 1080 / 2340) // 2 + 50
-    cab = f"""[Script Info]
-ScriptType: v4.00+
-PlayResX: {W}
-PlayResY: {H}
-WrapStyle: 0
-ScaledBorderAndShadow: yes
-
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Main,Arial Black,60,{BLANCO},{BLANCO},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,5,{der_l},50,0,1
-Style: Hook,Arial Black,40,{BLANCO},{BLANCO},{OCRE_ASS},{OCRE_ASS},-1,0,0,0,100,100,0,0,3,14,0,7,110,60,120,1
-Style: Cta,Arial Black,84,{BLANCO},{BLANCO},{OSCURO},&H64000000,-1,0,0,0,100,100,0,0,3,26,0,5,60,60,0,1
-Style: CtaSub,Arial Black,44,{OSCURO},{OSCURO},{BLANCO},&H64000000,-1,0,0,0,100,100,0,0,3,18,0,5,60,60,0,1
-
-[Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-"""
-    ev, base = [], 0.0
-    x_c, y_c = (der_l + W - 50) // 2, int(H * 0.55)
-    inicio_cta = None
-    for e in escenas:
-        if e["nombre"] == "cierre":
-            inicio_cta = base
-            base += e["dur"]
-            continue
-        pal = [dict(w, start=w["start"] + base + retardo, end=w["end"] + base + retardo) for w in _palabras_con_puntuacion(e)]
-        grupos, cur = [], []
-        for w in pal:
-            if cur and (len(cur) >= max_palabras or w["start"] - cur[-1]["end"] > 0.6):
-                grupos.append(cur); cur = []
-            cur.append(w)
-            if re.search(r"[.?!,;:]$", w["word"]):
-                grupos.append(cur); cur = []
-        if cur:
-            grupos.append(cur)
-        for gi, g in enumerate(grupos):
-            sig = grupos[gi + 1][0]["start"] if gi + 1 < len(grupos) else g[-1]["end"] + 0.4
-            fin_g = sig if sig - g[-1]["end"] < 0.4 else g[-1]["end"] + 0.15
-            textos = [re.sub(r"[{}\\]", "", w["word"]).rstrip(",.;:").upper() for w in g]
-            for wi, w in enumerate(g):
-                fin = g[wi + 1]["start"] if wi + 1 < len(g) else fin_g
-                if fin <= w["start"]:
-                    continue
-                partes = [f"{{\\c{AMARILLO}}}{t}{{\\c{BLANCO}}}" if i == wi else t for i, t in enumerate(textos) if t]
-                pop = "\\fscx108\\fscy108\\t(0,80,\\fscx100\\fscy100)" if wi == 0 else ""
-                ev.append(f"Dialogue: 0,{_ass_ts(w['start'])},{_ass_ts(fin)},Main,,0,0,0,,"
-                          f"{{\\pos({x_c},{y_c}){pop}}}{' '.join(partes)}")
-        base += e["dur"]
-    fin_total = base
-    inicio_cta = fin_total if inicio_cta is None else inicio_cta
-    ev.append(f"Dialogue: 2,{_ass_ts(0)},{_ass_ts(inicio_cta)},Hook,,0,0,0,,"
-              f"{{\\fad(120,150)\\fscx60\\fscy60\\t(0,160,\\fscx108\\fscy108)\\t(160,260,\\fscx100\\fscy100)}}{GANCHO}")
-    ev.append(f"Dialogue: 4,{_ass_ts(inicio_cta)},{_ass_ts(fin_total)},Cta,,0,0,0,,"
-              f"{{\\pos({W // 2},{int(H * 0.52)})\\fad(200,0)}}SIERRA CLARA\\NALERTA DE HELADAS")
-    ev.append(f"Dialogue: 5,{_ass_ts(inicio_cta + 0.3)},{_ass_ts(fin_total)},CtaSub,,0,0,0,,"
-              f"{{\\pos({W // 2},{int(H * 0.80)})\\fad(200,0)}}Descárguela en {DESCARGA}")
-    ruta.write_text(cab + "\n".join(ev) + "\n", encoding="utf-8-sig")
-
-
-# --- Montaje ----------------------------------------------------------------------------------------------
 def _fuente(negrita, tam):
     from PIL import ImageFont
     for f in (["segoeuib.ttf", "arialbd.ttf"] if negrita else ["segoeui.ttf", "arial.ttf"]):
@@ -426,11 +356,10 @@ def _fuente(negrita, tam):
     return ImageFont.load_default()
 
 
-def _rombos(d, y, alto, ancho):
+def _rombos(d, y, alto, ancho, color=OCRE):
     paso = alto * 2
     for x in range(0, ancho + paso, paso):
-        d.polygon([(x, y + alto // 2), (x + alto // 2, y), (x + alto, y + alto // 2), (x + alto // 2, y + alto)], fill=OCRE)
-        d.ellipse([x + alto + paso // 4 - 3, y + alto // 2 - 3, x + alto + paso // 4 + 3, y + alto // 2 + 3], fill=OCRE)
+        d.polygon([(x, y + alto // 2), (x + alto // 2, y), (x + alto, y + alto // 2), (x + alto // 2, y + alto)], fill=color)
 
 
 def _logo(d, x, y, s):
@@ -441,101 +370,265 @@ def _logo(d, x, y, s):
                (x + s * 0.9, y + s * 0.1)], fill=OCRE)
 
 
-def lienzo(e, k, total, ruta, tel_w):
-    """Fondo de la escena: marca, título de la escena a la izquierda y marco del celular al centro."""
-    from PIL import Image, ImageDraw
-    im = Image.new("RGB", (W, H), AZUL)
+def fondo_base():
+    """Degradado azul noche con cordillera tenue, franja de rombos y marca pequeña arriba a la derecha."""
+    from PIL import Image, ImageDraw, ImageFilter
+    im = Image.new("RGB", (W, H))
     d = ImageDraw.Draw(im)
-    _rombos(d, 0, 18, W)
-    _rombos(d, H - 18, 18, W)
-    cx = W // 2
-    x1, y1 = cx - tel_w // 2, (H - TEL_H) // 2 - 10
-    d.rounded_rectangle([x1 - 16, y1 - 16, x1 + tel_w + 16, y1 + TEL_H + 16], radius=48, fill="#05080c",
-                        outline="#3a4a6b", width=3)
-    izq = 110
-    _logo(d, izq, 300, 70)
-    d.text((izq + 100, 300), "Sierra Clara", font=_fuente(True, 50), fill="#ffffff")
-    d.text((izq + 100, 362), "Alerta de heladas", font=_fuente(False, 28), fill=CREMA)
-    d.text((izq, 470), f"{k}/{total}", font=_fuente(False, 26), fill=OCRE)
-    y = 508
-    for linea in _partir(e["titulo"], 16):
-        d.text((izq, y), linea, font=_fuente(True, 44), fill="#ffffff")
-        y += 58
-    d.text((izq, 880), "App Android real · Galaxy A55", font=_fuente(False, 26), fill=CREMA)
-    im.save(ruta)                               # el panel derecho queda libre para los subtítulos (estilo vidauto)
+    for y in range(H):
+        a = y / H
+        d.line([(0, y), (W, y)], fill=(int(20 + (10 - 20) * a), int(33 + (19 - 33) * a), int(61 + (36 - 61) * a)))
+    capa = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    c = ImageDraw.Draw(capa)
+    c.polygon([(0, H), (0, 820), (260, 690), (420, 780), (700, 560), (930, 760), (1180, 600), (1420, 740),
+               (1640, 640), (1920, 780), (1920, H)], fill=(36, 54, 92, 120))
+    c.polygon([(0, H), (0, 900), (380, 800), (640, 880), (980, 740), (1300, 870), (1600, 790), (1920, 880),
+               (1920, H)], fill=(28, 44, 78, 160))
+    im = Image.alpha_composite(im.convert("RGBA"), capa)
+    d = ImageDraw.Draw(im)
+    _rombos(d, 0, 12, W)
+    _logo(d, W - 300, 44, 34)
+    d.text((W - 250, 40), "Sierra Clara", font=_fuente(True, 30), fill="#ffffff")
+    # sombra y marco del celular
+    sombra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle([TEL_X - 4, TEL_Y + 18, TEL_X + TEL_W2 + 28, TEL_Y + TEL_H2 + 40],
+                                             radius=64, fill=(0, 0, 0, 150))
+    im = Image.alpha_composite(im, sombra.filter(ImageFilter.GaussianBlur(26)))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([TEL_X - 14, TEL_Y - 14, TEL_X + TEL_W2 + 14, TEL_Y + TEL_H2 + 14], radius=58,
+                        fill="#06090f", outline="#4a5a7c", width=3)
+    return im.convert("RGB")
 
 
-def _partir(texto, n):
-    out, linea = [], ""
-    for w in texto.split():
-        if len(linea) + len(w) + 1 > n and linea:
-            out.append(linea); linea = w
+def mascara_pantalla(ruta):
+    """Máscara de esquinas redondeadas para la pantalla grabada."""
+    from PIL import Image, ImageDraw
+    m = Image.new("L", (TEL_W2, TEL_H2), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, TEL_W2 - 1, TEL_H2 - 1], radius=44, fill=255)
+    m.save(ruta)
+
+
+def fondo_tarjeta(ruta, qr=None):
+    """Fondo de intro y cierre (sin celular). Con `qr`, agrega el código QR de descarga a la derecha."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (W, H))
+    d = ImageDraw.Draw(im)
+    for y in range(H):
+        a = y / H
+        d.line([(0, y), (W, y)], fill=(int(20 + (10 - 20) * a), int(33 + (19 - 33) * a), int(61 + (36 - 61) * a)))
+    _rombos(d, 0, 12, W)
+    _rombos(d, H - 12, 12, W)
+    if qr:
+        import qrcode
+        q = qrcode.QRCode(border=2, box_size=10)
+        q.add_data(qr)
+        img = q.make_image(fill_color="#14213D", back_color="white").convert("RGB").resize((360, 360))
+        im.paste(img, (1340, 330))
+    im.save(ruta)
+
+
+def _a(t):
+    cs = int(round(max(0.0, t) * 100))
+    h, cs = divmod(cs, 360000)
+    m, cs = divmod(cs, 6000)
+    sg, cs = divmod(cs, 100)
+    return f"{h}:{m:02d}:{sg:02d}.{cs:02d}"
+
+
+def contenido(e, datos):
+    """Titular, apoyo y dato del panel derecho de cada escena (los datos son los de la grabación)."""
+    def grados_cortos(t):
+        return "—" if t is None else f"{math.floor(float(t) + 0.5)} °C"   # mitades hacia arriba, como la app
+    d = lambda k: datos.get(k) or {}
+    tabla = {
+        "abrir": ("Una pregunta, una respuesta", "¿Hiela esta noche en mi chacra?", None),
+        "pueblo": ("¿Dónde está su chacra?", "Con su ubicación o tocando el nombre de su pueblo", None),
+        "tarjeta": ("Esta noche en Recuay", None, d("recuay_hoy")),
+        "escuchar": ("Escuchar y compartir", "El celular lee el aviso en voz alta\\Ny se envía por WhatsApp", None),
+        "manana": ("Mañana en la noche", None, d("recuay_manana")),
+        "pachacoto": ("Pachacoto, Cátac", None, d("pachacoto_hoy")),
+        "opciones": ("Un aviso cada tarde", "Usted elige la hora en Opciones", None),
+        "notificacion": ("Llega solo", "Notificación de prueba con el ícono de la montaña", None),
+        "detalles": ("La vista completa", "Comparar dos pueblos y el mapa de 3 km", None),
+    }
+    tit, apoyo, dato = tabla.get(e["nombre"], (e["titulo"], None, None))
+    if dato:
+        dato = dict(grande=grados_cortos(dato.get("tmin_c")), chico=f"lo más frío, {dato.get('hora_palabras', '')}",
+                    color=dato.get("color", "gris"))
+    return tit, apoyo, dato
+
+
+def escribir_ass(escenas, inicios, datos, ruta, total, retardo=0.4):
+    cab = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Sub,Segoe UI Semibold,38,{BLANCO},{BLANCO},&H00000000,&HA0101828,0,0,0,0,100,100,0,0,4,16,0,2,60,60,40,1
+Style: Paso,Segoe UI Semibold,30,{OCRE_ASS},{OCRE_ASS},&H00000000,&H00000000,-1,0,0,0,100,100,3,0,1,0,0,7,0,0,0,1
+Style: Titular,Segoe UI,72,{BLANCO},{BLANCO},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+Style: Apoyo,Segoe UI,40,{CREMA_ASS},{CREMA_ASS},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+Style: Grande,Segoe UI,170,{BLANCO},{BLANCO},&H00000000,&H00000000,-1,0,0,0,100,100,-2,0,1,0,0,7,0,0,0,1
+Style: Pildora,Segoe UI Semibold,40,{BLANCO},{BLANCO},&H003E6B40,&H003E6B40,-1,0,0,0,100,100,2,0,3,16,0,7,0,0,0,1
+Style: Intro,Segoe UI,96,{BLANCO},{BLANCO},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
+Style: IntroSub,Segoe UI,40,{CREMA_ASS},{CREMA_ASS},&H00000000,&H00000000,0,0,0,0,100,100,1,0,1,0,0,5,0,0,0,1
+Style: Url,Segoe UI Semibold,44,{OCRE_ASS},{OCRE_ASS},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    ev = []
+    entra = lambda x, y, dt=0: f"{{\\fad(260,200)\\move({x + 50},{y},{x},{y},{dt},{dt + 320})}}"
+    n_paso = sum(1 for e in escenas if e["nombre"] not in ("cierre", "intro"))
+    k = 0
+    for e, t0 in zip(escenas, inicios):
+        t1 = t0 + e["dur"]
+        if e["nombre"] == "intro":
+            ev.append(f"Dialogue: 1,{_a(t0)},{_a(t1)},Intro,,0,0,0,,{{\\fad(300,250)\\pos({W // 2},{H // 2 - 40})}}Sierra Clara")
+            ev.append(f"Dialogue: 1,{_a(t0 + 0.3)},{_a(t1)},IntroSub,,0,0,0,,"
+                      f"{{\\fad(300,250)\\pos({W // 2},{H // 2 + 60})}}Demo en un celular Android real")
+            continue
+        if e["nombre"] == "cierre":
+            x = 220
+            ev.append(f"Dialogue: 1,{_a(t0)},{_a(t1)},Intro,,0,0,0,,{{\\an7\\fad(300,0)\\pos({x},330)}}Sierra Clara")
+            ev.append(f"Dialogue: 1,{_a(t0 + 0.2)},{_a(t1)},Apoyo,,0,0,0,,"
+                      f"{{\\fad(300,0)\\pos({x},470)}}Alerta de heladas para la Cordillera Blanca")
+            ev.append(f"Dialogue: 1,{_a(t0 + 0.4)},{_a(t1)},Apoyo,,0,0,0,,{{\\fad(300,0)\\pos({x},590)}}Descárguela en")
+            ev.append(f"Dialogue: 1,{_a(t0 + 0.4)},{_a(t1)},Url,,0,0,0,,{{\\fad(300,0)\\pos({x},645)}}{DESCARGA}")
+            ev.append(f"Dialogue: 1,{_a(t0 + 0.6)},{_a(t1)},Apoyo,,0,0,0,,{{\\fad(300,0)\\pos(1340,705)}}o escanee el código")
         else:
-            linea = f"{linea} {w}".strip()
-    return out + [linea]
+            k += 1
+            tit, apoyo, dato = contenido(e, datos)
+            ev.append(f"Dialogue: 1,{_a(t0)},{_a(t1)},Paso,,0,0,0,,{entra(PANEL_X, 250)}{k:02d} / {n_paso:02d}")
+            ev.append(f"Dialogue: 1,{_a(t0 + 0.1)},{_a(t1)},Titular,,0,0,0,,{entra(PANEL_X, 295)}{tit}")
+            if apoyo:
+                ev.append(f"Dialogue: 1,{_a(t0 + 0.25)},{_a(t1)},Apoyo,,0,0,0,,{entra(PANEL_X, 410)}{apoyo}")
+            if dato:
+                col, txt = PILDORA.get(dato["color"], PILDORA["gris"])
+                ev.append(f"Dialogue: 1,{_a(t0 + 0.4)},{_a(t1)},Pildora,,0,0,0,,"
+                          f"{{\\3c{col}\\4c{col}}}{entra(PANEL_X + 16, 425)} {txt} ")
+                ev.append(f"Dialogue: 1,{_a(t0 + 0.6)},{_a(t1)},Grande,,0,0,0,,"
+                          f"{{\\fad(260,200)\\pos({PANEL_X},480)\\fscx85\\fscy85\\t(0,260,\\fscx100\\fscy100)}}{dato['grande']}")
+                ev.append(f"Dialogue: 1,{_a(t0 + 0.8)},{_a(t1)},Apoyo,,0,0,0,,{entra(PANEL_X, 700)}{dato['chico']}")
+        # subtítulos: frases cortas abajo
+        pal = e.get("palabras") or [(w, 0, e.get("voz", 1)) for w in e["texto"].split()]
+        texto, cur, grupo = e["texto"], 0, []
+        for i, (w, a, b) in enumerate(pal):
+            j = texto.find(w, cur)
+            cur = j + len(w) if j >= 0 else cur
+            sig = texto[cur:cur + 1] if j >= 0 else ""
+            grupo.append((w + (sig if sig in ".,;:?!" else ""), a, b))
+            fin_frase = sig in ".?!" or (sig in ",:;" and len(grupo) >= 5) or len(grupo) >= 9 or i == len(pal) - 1
+            if fin_frase:
+                ini, fin = t0 + retardo + grupo[0][1], t0 + retardo + grupo[-1][2] + 0.25
+                linea = " ".join(" ".join(x for x, _, _ in grupo).replace("{", "").replace("}", "").replace(chr(92), "").split())
+                ev.append(f"Dialogue: 2,{_a(ini)},{_a(min(fin, t1))},Sub,,0,0,0,,{{\\fad(80,80)}}{linea}")
+                grupo = []
+    ruta.write_text(cab + "\n".join(ev) + "\n", encoding="utf-8-sig")
 
 
-def tarjeta_cierre(ruta):
-    from PIL import Image, ImageDraw
-    im = Image.new("RGB", (W, H), AZUL)
-    d = ImageDraw.Draw(im)
-    _rombos(d, 0, 18, W)
-    _rombos(d, H - 18, 18, W)
-    _logo(d, W // 2 - 80, 170, 140)
-    im.save(ruta)                               # los textos de la tarjeta final van en el .ass (estilo vidauto)
-
-
-def segmento(e, clip, png, ruta, tel_w, retardo=0.4):
+def segmento(e, clip, png, mascara, ruta, retardo=0.4):
     dur = e["dur"]
-    voz = ["-i", str(e["mp3"])]
-    audio = f"[2:a]adelay={int(retardo * 1000)}|{int(retardo * 1000)},apad,atrim=0:{dur:.2f},aformat=sample_rates=48000:channel_layouts=stereo[a]"
-    if clip is None:                             # tarjeta de cierre
-        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", f"{dur:.2f}", "-i", str(png),
-               "-f", "lavfi", "-t", f"{dur:.2f}", "-i", "anullsrc=r=48000:cl=stereo", *voz,
-               "-filter_complex", f"[0:v]fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.4[v];{audio}"]
+    entradas = ["-loop", "1", "-t", f"{dur:.2f}", "-i", str(png)]
+    if e.get("mp3"):
+        entradas += ["-i", str(e["mp3"])]
+        audio = (f"[1:a]adelay={int(retardo * 1000)}|{int(retardo * 1000)},apad,atrim=0:{dur:.2f},"
+                 f"aformat=sample_rates=48000:channel_layouts=stereo[a]")
     else:
+        entradas += ["-f", "lavfi", "-t", f"{dur:.2f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        audio = "[1:a]anull[a]"
+    if clip is None:
+        grafo = f"[0:v]fps={FPS},format=yuv420p[v];{audio}"
+    else:
+        entradas += ["-i", str(clip), "-loop", "1", "-i", str(mascara)]
         tapas = [(0, 0, 1080, BARRA_ESTADO, "0x182241")] + tapas_de(e["nombre"])
         cajas = ",".join(f"drawbox=x={x}:y={y}:w={w}:h={h - y}:color={c}:t=fill" for x, y, w, h, c in tapas)
-        tel = (f"[0:v]fps={FPS},trim=start={INICIO_CLIP},setpts=(PTS-STARTPTS)/{e.get('vel', 1.0):.3f},scale=1080:2340,{cajas},scale={tel_w}:{TEL_H}:flags=lanczos,"
-               f"setsar=1,tpad=stop_mode=clone:stop_duration={dur:.2f},trim=0:{dur:.2f}[tel]")
-        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip), "-loop", "1", "-t", f"{dur:.2f}", "-i", str(png),
-               *voz, "-filter_complex",
-               f"{tel};[1:v][tel]overlay=x=(W-w)/2:y=(H-h)/2-10:shortest=1,fps={FPS},format=yuv420p[v];{audio}"]
-    cmd += ["-map", "[v]", "-map", "[a]", "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "medium", "-crf", "19",
-            "-r", str(FPS), "-c:a", "aac", "-b:a", "160k", "-ar", "48000", str(ruta)]
-    subprocess.run(cmd, check=True)
+        if e["nombre"] in CORTES:
+            sel = "+".join(f"between(t,{a},{b})" for a, b in CORTES[e["nombre"]])
+            corte = f"select='{sel}',setpts=N/{FPS}/TB,setpts=PTS/{e.get('vel', 1.0):.3f}"
+        else:
+            corte = f"trim=start={INICIO_CLIP},setpts=(PTS-STARTPTS)/{e.get('vel', 1.0):.3f}"
+        grafo = (f"[2:v]fps={FPS},{corte},"
+                 f"scale=1080:2340,{cajas},scale={TEL_W2}:{TEL_H2}:flags=lanczos,setsar=1,format=yuva420p,"
+                 f"tpad=stop_mode=clone:stop_duration={dur:.2f},trim=0:{dur:.2f}[t0];"
+                 f"[3:v]format=gray,scale={TEL_W2}:{TEL_H2}[m];[t0][m]alphamerge[tel];"
+                 f"[0:v][tel]overlay=x={TEL_X}:y={TEL_Y}:shortest=1,fps={FPS},format=yuv420p[v];{audio}")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *entradas, "-filter_complex", grafo, "-map", "[v]",
+                    "-map", "[a]", "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                    "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(ruta)], check=True)
 
 
-def montar(escenas, clips):
-    tel_w = round(TEL_H * 1080 / 2340)
+def montar(escenas, clips, datos):
     tmp = CLIPS / "seg"
     tmp.mkdir(exist_ok=True)
+    base = tmp / "fondo_celular.png"
+    fondo_base().save(base)
+    mascara = tmp / "mascara.png"
+    mascara_pantalla(mascara)
+    intro, cierre = tmp / "fondo_intro.png", tmp / "fondo_cierre.png"
+    fondo_tarjeta(intro)
+    fondo_tarjeta(cierre, qr=f"https://{DESCARGA}")
+    todas = [dict(nombre="intro", titulo="", texto="", palabras=[], dur=INTRO)] + escenas
     partes = []
-    for k, e in enumerate(escenas, 1):
-        png = tmp / f"fondo_{e['nombre']}.png"
-        if e["nombre"] == "cierre":
-            tarjeta_cierre(png)
-        else:
-            lienzo(e, k, len(escenas) - 1, png, tel_w)
+    for k, e in enumerate(todas):
+        png = intro if e["nombre"] == "intro" else cierre if e["nombre"] == "cierre" else base
         seg = tmp / f"{k:02d}_{e['nombre']}.mp4"
-        segmento(e, clips.get(e["nombre"]), png, seg, tel_w)
+        segmento(e, clips.get(e["nombre"]), png, mascara, seg)
         partes.append(seg)
-    lista = tmp / "lista.txt"
-    lista.write_text("\n".join(f"file '{p.as_posix()}'" for p in partes), encoding="utf-8")
+    # transiciones cruzadas (video y audio)
+    inicios, t = [], 0.0
+    for k, e in enumerate(todas):
+        inicios.append(t)
+        t += e["dur"] - XFADE
+    total = t + XFADE
+    entradas, fv, fa = [], [], []
+    for p in partes:
+        entradas += ["-i", str(p)]
+    prev_v, prev_a = "[0:v]", "[0:a]"
+    for k in range(1, len(partes)):
+        off = inicios[k]
+        fv.append(f"{prev_v}[{k}:v]xfade=transition=fade:duration={XFADE}:offset={off:.3f}[v{k}]")
+        fa.append(f"{prev_a}[{k}:a]acrossfade=d={XFADE}:c1=tri:c2=tri[a{k}]")
+        prev_v, prev_a = f"[v{k}]", f"[a{k}]"
     unido = tmp / "unido.mp4"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lista), "-c", "copy",
-                    str(unido)], check=True)
-    escribir_srt(escenas, SALIDA / "demo_movil.srt")            # para montar_pitch.py
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *entradas, "-filter_complex", ";".join(fv + fa),
+                    "-map", prev_v, "-map", prev_a, "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                    "-c:a", "aac", "-b:a", "192k", str(unido)], check=True)
     ass = tmp / "demo_movil.ass"
-    escribir_ass(escenas, ass)
-    final = SALIDA / "demo_movil.mp4"
-    # Como vidauto (render.py): subtítulos .ass quemados y volumen normalizado a -14 LUFS.
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(unido), "-vf", f"ass={ass.name}",
+    escribir_ass(todas, inicios, datos, ass, total)
+    srt_desde_ass(todas, inicios, SALIDA / "demo_movil.srt")
+    # barra de progreso ocre abajo, subtítulos y volumen a -14 LUFS (como vidauto/render.py)
+    vf = (f"drawbox=x=0:y={H - 6}:w=iw:h=6:color=0x0a1324:t=fill,"
+          f"drawbox=x=0:y={H - 6}:w='iw*t/{total:.2f}':h=6:color=0xC8873A:t=fill,ass={ass.name}")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(unido), "-vf", vf,
                     "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000",
                     "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac",
                     "-b:a", "192k", "-movflags", "+faststart", "final.mp4"], check=True, cwd=tmp)
+    final = SALIDA / "demo_movil.mp4"
     os.replace(tmp / "final.mp4", final)
     return final
+
+
+def srt_desde_ass(todas, inicios, ruta, retardo=0.4):
+    """Mismos cortes de frase que los subtítulos del video, en .srt para montar_pitch.py."""
+    filas, n = [], 1
+    for e, t0 in zip(todas, inicios):
+        pal = e.get("palabras") or []
+        texto, cur, grupo = e.get("texto", ""), 0, []
+        for i, (w, a, b) in enumerate(pal):
+            j = texto.find(w, cur)
+            cur = j + len(w) if j >= 0 else cur
+            sig = texto[cur:cur + 1] if j >= 0 else ""
+            grupo.append((w + (sig if sig in ".,;:?!" else ""), a, b))
+            if sig in ".?!" or (sig in ",:;" and len(grupo) >= 5) or len(grupo) >= 9 or i == len(pal) - 1:
+                ini, fin = t0 + retardo + grupo[0][1], min(t0 + retardo + grupo[-1][2] + 0.25, t0 + e["dur"])
+                filas.append(f"{n}\n{ts(ini)} --> {ts(fin)}\n{' '.join(x for x, _, _ in grupo)}\n")
+                n, grupo = n + 1, []
+    ruta.write_text("\n".join(filas), encoding="utf-8")
 
 
 # --- Principal --------------------------------------------------------------------------------------------
@@ -556,8 +649,9 @@ def main():
     guardado = CLIPS / "guion.json"
     if o.solo_montar and guardado.exists():     # el guion de la grabación: los valores que salen en los clips
         print("1/4 Guion guardado de la grabación...")
-        escenas = [dict(nombre=x["nombre"], titulo=x["titulo"], texto=x["texto"])
-                   for x in json.loads(guardado.read_text(encoding="utf-8"))["escenas"]]
+        g = json.loads(guardado.read_text(encoding="utf-8"))
+        escenas = [dict(nombre=x["nombre"], titulo=x["titulo"], texto=x["texto"]) for x in g["escenas"]]
+        datos = g.get("datos", {})
     else:
         print("1/4 Guion con los valores reales del servicio de alertas...")
         escenas, datos = guion(o.api)
@@ -602,12 +696,14 @@ def main():
         largo = duracion(c) if c and c.exists() else 0.0
         # Si la acción tarda más que la voz, el clip se acelera (hasta 2.2x) para que la escena siga a la voz.
         util, objetivo = max(0.0, largo - INICIO_CLIP - 0.4), e["voz"] + 1.5
+        if e["nombre"] in CORTES and largo:
+            util = sum(min(b, largo) - a for a, b in CORTES[e["nombre"]] if a < largo)
         e["vel"] = min(max(util / objetivo, 1.0), 2.2) if util else 1.0
         e["dur"] = round(max(objetivo, util / e["vel"]), 2)
         if e["nombre"] == "cierre":
-            e["dur"] = round(e["voz"] + 2.0, 2)
+            e["dur"] = round(max(e["voz"] + 2.0, 7.0), 2)
     print("4/4 Montaje...")
-    final = montar(escenas, {k: v for k, v in clips.items() if v.exists()})
+    final = montar(escenas, {k: v for k, v in clips.items() if v.exists()}, datos)
     total = duracion(final)
     print(f"Listo: {final} ({total:.1f} s) y {final.with_suffix('.srt')}")
     if not 100 <= total <= 120:
