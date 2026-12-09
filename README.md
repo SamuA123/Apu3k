@@ -23,7 +23,7 @@ Vistas de la app: **Decisión** (¿protejo esta noche?, con «Escuchar resumen»
 Necesita Android 8.0 o más. Es una APK de prueba firmada con llave debug: Play Protect puede advertir que la app es
 desconocida; toque **Instalar de todas formas**.
 
-- **Video pitch:** [PENDIENTE: enlace]
+- **Video pitch:** https://youtu.be/phsgyHS-efw
 - **Integrantes:** Samuel Araujo (líder), Ariana G, Giselle Swayne, Hanna Marca
 - **Reporte del producto:** [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md)
 - **Submission final que usa el producto:** la de `gfs_global_s01234` (Kaggle público 0.49324), generada por `train/submission_notebook.ipynb` con estos mismos pesos; la otra final es `gfs_global` x10 (0.49522) · pesos `models/gfs_global_s01234.pt` (U-Net que corrige al GFS interpolado, ensamble de 5 semillas; Kaggle público 0.49324)
