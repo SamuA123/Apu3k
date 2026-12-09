@@ -184,11 +184,29 @@ def _leer_srt(ruta):
     return out
 
 
+GLOSARIO = ("Equipo Apu3k. Sierra Clara. SENAMHI. Pachacoto, Recuay, Cátac, Huaraz, Cordillera Blanca, Áncash. "
+            "GFS, Kaggle, U-Net, Open-Meteo. Chacra, habas, quechua, helada.")
+CORRECCIONES = [(r"A?P[OU]\s*3\s*K|Abu\s*Tresk[áa]|A\s*Potrezca", "Apu3k"),
+                (r"Senami|cename", "SENAMHI"), (r"Rekwai|recuay", "Recuay"),
+                (r"Corillera", "Cordillera"), (r"Ancash", "Áncash"), (r"es ?CORT|escort", "score"),
+                (r"GFSS", "GFS"), (r"Discord", "score"), (r"escultivo", "cultivo"),
+                (r"noche bailar", "noche va a helar"), (r"OpenMeteo", "Open-Meteo"), (r"jacat[óo]n", "hackathon")]
+
+
 def transcribir(ruta, modelo):
     from faster_whisper import WhisperModel
     m = WhisperModel(modelo, device="cpu", compute_type="int8")
-    segs, _ = m.transcribe(str(ruta), language="es", vad_filter=True, condition_on_previous_text=False)
-    return [(s.start, s.end, s.text.strip()) for s in segs if s.text.strip()]
+    # Sin filtro de voz: con audio de celular el VAD descartaba frases enteras. El glosario corrige nombres propios.
+    segs, _ = m.transcribe(str(ruta), language="es", vad_filter=False, condition_on_previous_text=False,
+                           initial_prompt=GLOSARIO)
+    out = []
+    for s in segs:
+        t = s.text.strip()
+        for mal, bien in CORRECCIONES:
+            t = re.sub(mal, bien, t, flags=re.I)
+        if t:
+            out.append((s.start, s.end, t))
+    return out
 
 
 # --- Placeholders de prueba ----------------------------------------------------------------------------
@@ -220,7 +238,7 @@ def main():
     ap.add_argument("--tope", type=float, default=295.0, help="duración máxima en segundos (4:55)")
     ap.add_argument("--score", default=SCORE, help="score que se muestra en la lámina del modelo")
     ap.add_argument("--sin-srt", action="store_true", help="no transcribir (más rápido)")
-    ap.add_argument("--modelo-srt", default="base", help="modelo de faster-whisper (base, small…)")
+    ap.add_argument("--modelo-srt", default="small", help="modelo de faster-whisper (base, small…)")
     ap.add_argument("--prueba", action="store_true", help="usa placeholders de color con tono (salida *_prueba)")
     a = ap.parse_args()
     if a.demo is None:
