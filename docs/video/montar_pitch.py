@@ -186,11 +186,11 @@ def _leer_srt(ruta):
 
 GLOSARIO = ("Equipo Apu3k. Sierra Clara. SENAMHI. Pachacoto, Recuay, Cátac, Huaraz, Cordillera Blanca, Áncash. "
             "GFS, Kaggle, U-Net, Open-Meteo. Chacra, habas, quechua, helada.")
-CORRECCIONES = [(r"A?P[OU]\s*3\s*K|Abu\s*Tresk[áa]|A\s*Potrezca", "Apu3k"),
-                (r"Senami|cename", "SENAMHI"), (r"Rekwai|recuay", "Recuay"),
-                (r"Corillera", "Cordillera"), (r"Ancash", "Áncash"), (r"es ?CORT|escort", "score"),
-                (r"GFSS", "GFS"), (r"Discord", "score"), (r"escultivo", "cultivo"),
-                (r"noche bailar", "noche va a helar"), (r"OpenMeteo", "Open-Meteo"), (r"jacat[óo]n", "hackathon")]
+CORRECCIONES = [(r"\bA?P[OU]\s*3\s*K\b|\bAbu\s*Tresk[áa]\b|\bA\s*Potrezca\b", "Apu3k"),
+                (r"\bSenami\b|\bcename\b", "SENAMHI"), (r"\bRekwai\b|\brecuay\b", "Recuay"),
+                (r"\bCorillera\b", "Cordillera"), (r"\bAncash\b", "Áncash"), (r"\bes ?CORT\b|\bescort\b", "score"),
+                (r"\bGFSS\b", "GFS"), (r"\bDiscord\b", "score"), (r"\bescultivo\b", "cultivo"),
+                (r"\bnoche bailar\b", "noche va a helar"), (r"\bOpenMeteo\b", "Open-Meteo"), (r"\bjacat[óo]n\b", "hackathon")]
 
 
 def transcribir(ruta, modelo):
